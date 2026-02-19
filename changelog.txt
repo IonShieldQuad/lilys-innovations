@@ -1,4 +1,11 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.8.3
+Date: 2026-02-19
+  Changes:
+    - Fixed internal upgrades still remaining after a system is removed or replaced.
+    - Some performance improvements (experimental).
+    - Minor typo fixes.
+---------------------------------------------------------------------------------------------------
 Version: 1.8.2
 Date: 2025-12-08
   Changes:
