@@ -1089,7 +1089,7 @@ local function lily_ecm_suite_render(systemBox, ignoreStatus)
             states.defdrones = activationTimeDefaults.defdrones
         end
         --]]
-        if uecmCache[shipManager.iShipId] > 0 then
+        if uecmCache[shipManager.iShipId] then
             states.offdrones = activationTimeDefaults.offdrones
             states.defdrones = activationTimeDefaults.defdrones
         end
@@ -1473,7 +1473,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
 
         local states = mods.lilyinno.ecmsuite.getStateTable(shipManager)
         statesCache[shipManager.iShipId] = states
-        uecmCache[shipManager.iShipId] = shipManager:HasAugmentation("AUG_LILY_ULTRA_ECM")
+        uecmCache[shipManager.iShipId] = shipManager:HasAugmentation("AUG_LILY_ULTRA_ECM") > 0
 
         lily_ecm_suite_system.bBoostable = false
         local level = lily_ecm_suite_system.healthState.second
@@ -1491,7 +1491,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         if shipManager:HasAugmentation("UPG_LILY_ECM_JAMMER_FIELD") > 0 or shipManager:HasAugmentation("EX_LILY_ECM_JAMMER_FIELD") > 0 then
             multiplier = multiplier * 0.75
         end
-        if uecmCache[shipManager.iShipId] > 0 then
+        if uecmCache[shipManager.iShipId] then
             multiplier = multiplier * 1.25
         end
 
@@ -1575,7 +1575,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         end
 
 
-        if states.offdrones > 0 or uecmCache[shipManager.iShipId] > 0 then
+        if states.offdrones > 0 or uecmCache[shipManager.iShipId] then
             local spaceManager = Hyperspace.App.world.space
             for drone in vter(spaceManager.drones) do
                 ---@cast drone Hyperspace.SpaceDrone
@@ -1595,7 +1595,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
                 end
             end
         end
-        if states.defdrones > 0 or uecmCache[shipManager.iShipId] > 0 then
+        if states.defdrones > 0 or uecmCache[shipManager.iShipId] then
             if shipManager:HasAugmentation("LILY_ECM_TMP_SCRAMBLER") + shipManager:HasAugmentation("HIDDEN LILY_ECM_TMP_SCRAMBLER") < 1 then
                 shipManager:AddAugmentation("HIDDEN LILY_ECM_TMP_SCRAMBLER")
             end
@@ -1694,7 +1694,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
                                             proj.ownerId,
                                             proj.heading)
                                     end
-                                    if proj:GetType() == 6 and ((shipManager.ship:GetSelectedRoomId(proj.target.x, proj.target.y, true) > -1) or shipManager:HasAugmentation("UPG_LILY_ECM_ASB_SCRAMBLER") > 0 or shipManager:HasAugmentation("EX_LILY_ECM_ASB_SCRAMBLER") > 0 or uecmCache[shipManager.iShipId] > 0) then
+                                    if proj:GetType() == 6 and ((shipManager.ship:GetSelectedRoomId(proj.target.x, proj.target.y, true) > -1) or shipManager:HasAugmentation("UPG_LILY_ECM_ASB_SCRAMBLER") > 0 or shipManager:HasAugmentation("EX_LILY_ECM_ASB_SCRAMBLER") > 0 or uecmCache[shipManager.iShipId]) then
                                         local missile = spaceManager:CreatePDSFire(
                                             blueprint,
                                             Hyperspace.Point(math.floor(proj.position.x), math.floor(proj.position.y)),
@@ -1864,7 +1864,7 @@ script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function
             if augment == "ION_ARMOR" and otherShipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")):Functioning() and (otherShipManager:HasAugmentation("UPG_LILY_ECM_ELECTRO_FIELD") > 0 or otherShipManager:HasAugmentation("EX_LILY_ECM_ELECTRO_FIELD") > 0) then
                 value = value - 0.5
             end
-            if augment == "ION_ARMOR" and uecmCache[1 - shipManager.iShipId] > 0 then
+            if augment == "ION_ARMOR" and uecmCache[1 - shipManager.iShipId] then
                 value = value - 0.5
             end
 
@@ -1913,7 +1913,7 @@ end)
 script.on_internal_event(Defines.InternalEvents.CALCULATE_STAT_POST, function(crew, stat, def, amount, value)
     ---@cast crew Hyperspace.CrewMember
     ---@cast stat Hyperspace.CrewStat
-    if crew:IsDrone() and crew.iShipId ~= crew.currentShipId and mods.lilyinno.checkStartOK() and ((statesCache[crew.currentShipId] and statesCache[crew.currentShipId].offdrones > 0) or uecmCache[crew.currentShipId]) then
+    if crew:IsDrone() and crew.iShipId ~= crew.currentShipId and mods.lilyinno.checkStartOK() and ((statesCache[crew.currentShipId] and statesCache[crew.currentShipId].offdrones and statesCache[crew.currentShipId].offdrones > 0) or uecmCache[crew.currentShipId]) then
         if stat == Hyperspace.CrewStat.NO_AI then
             value = true
         elseif stat == Hyperspace.CrewStat.CONTROLLABLE then
@@ -1941,7 +1941,7 @@ script.on_internal_event(Defines.InternalEvents.PROJECTILE_FIRE, function(projec
             if otherShipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) and otherShipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")):Functioning() and (otherShipManager:HasAugmentation("UPG_LILY_ECM_JAMMER_FIELD") > 0 or otherShipManager:HasAugmentation("EX_LILY_ECM_JAMMER_FIELD") > 0) then
                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod - 10
             end
-            if otherShipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) and (uecmCache[1 - shipManager.iShipId] > 0) then
+            if otherShipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) and (uecmCache[1 - shipManager.iShipId]) then
                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod - 15
             end
 
@@ -1973,7 +1973,7 @@ script.on_internal_event(Defines.InternalEvents.DRONE_FIRE, function(projectile,
             if otherShipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) and otherShipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")):Functioning() and (otherShipManager:HasAugmentation("UPG_LILY_ECM_JAMMER_FIELD") > 0 or otherShipManager:HasAugmentation("EX_LILY_ECM_JAMMER_FIELD") > 0) then
                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod - 10
             end
-            if otherShipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) and (uecmCache[1 - shipManager.iShipId] > 0) then
+            if otherShipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) and (uecmCache[1 - shipManager.iShipId]) then
                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod - 15
             end
 
