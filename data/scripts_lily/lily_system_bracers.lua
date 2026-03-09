@@ -492,9 +492,9 @@ script.on_internal_event(Defines.InternalEvents.CALCULATE_STAT_POST, function(cr
                     amount = amount * 0.5
                 end
             end
-            if aebCache[crew.currentShipId] then
+            if aebCache[crew.currentShipId] and crew.currentShipId ~= crew.iShipId then
                 if stat == Hyperspace.CrewStat.SABOTAGE_SPEED_MULTIPLIER or stat == Hyperspace.CrewStat.TRUE_HEAL_AMOUNT then
-                    
+
                     local crewRoom = crew.iRoomId
                     local currentShipManager = Hyperspace.ships(crew.currentShipId)
                     local sys = currentShipManager:GetSystemInRoom(crewRoom)
