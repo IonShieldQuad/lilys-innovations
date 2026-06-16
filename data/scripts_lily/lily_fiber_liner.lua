@@ -64,11 +64,12 @@ end
 
 
 local vter = mods.multiverse.vter
+local SYS_FIBER = Hyperspace.ShipSystem.NameToSystemId("lily_fiber_liner")
 
 
 --Handles tooltips and mousever descriptions per level
 local function get_level_description_lily_fiber_liner(systemId, level, tooltip)
-    if systemId == Hyperspace.ShipSystem.NameToSystemId("lily_fiber_liner") then
+    if systemId == SYS_FIBER then
         if tooltip then
             if level == 0 then
                 return Hyperspace.Text:GetText("tooltip_lily_system_disabled")
@@ -110,7 +111,8 @@ local aefCache = {}
 aefCache[0] = false
 aefCache[1] = true
 script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
-    if shipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_fiber_liner")) then
+    if shipManager:HasSystem(SYS_FIBER) then
+        mods.lilyinno.profiler.enter("fiber_ship_loop")
         local lily_fiber_liner_system = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId(
             "lily_fiber_liner"))
 
@@ -145,6 +147,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
                 end
             end
         end
+        mods.lilyinno.profiler.exit("fiber_ship_loop")
     else
         if shipManager.iShipId == 0 then
             Hyperspace.playerVariables.lily_fiber_liner = 0
@@ -165,7 +168,7 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_BEAM,
             print("roomStatBoostChance", cdamage.roomStatBoostChance)
         end--]]
 
-        if ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_fiber_liner")) then
+        if ship:HasSystem(SYS_FIBER) then
             local lily_fiber_liner_system = ship:GetSystem(Hyperspace.ShipSystem.NameToSystemId(
                 "lily_fiber_liner"))
             local currentLayers = lily_fiber_liner_system.healthState.first or 0
@@ -240,8 +243,8 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_BEAM,
 
 script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA,
     function(ship, projectile, location, damage, forceHit, shipFriendlyFire)
-        if ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_fiber_liner")) then
-            local lily_fiber_liner_system = ship:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_fiber_liner"))
+        if ship:HasSystem(SYS_FIBER) then
+            local lily_fiber_liner_system = ship:GetSystem(SYS_FIBER)
 
             local currentLayers = lily_fiber_liner_system.healthState.first or 0
             if currentLayers == nil or currentLayers == 0 then
@@ -316,7 +319,7 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA,
 script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA_HIT,
     function(ship, projectile, location, damage, shipFriendlyFire)
 
-        if ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_fiber_liner")) then
+        if ship:HasSystem(SYS_FIBER) then
             local lily_fiber_liner_system = ship:GetSystem(Hyperspace.ShipSystem.NameToSystemId(
                 "lily_fiber_liner"))
             local absorbedDamage = nil
@@ -353,6 +356,7 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA_HIT,
 
 
 local function render_fiber_liner_effects(ship, experimental)
+    mods.lilyinno.profiler.enter("fiber_render_sparks")
     if not (corners and corners[1]) then
         corners[1] = Hyperspace.Resources:CreateImagePrimitiveString(
             "misc/lily_fiberliner_1.png", 1, 1, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
@@ -365,13 +369,13 @@ local function render_fiber_liner_effects(ship, experimental)
     end
 
     local shipManager = Hyperspace.ships(ship.iShipId)
-    if shipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_fiber_liner")) then
+    if shipManager:HasSystem(SYS_FIBER) then
         local rooms = ship.vRoomList
 
 
         local usedCorners = corners
 
-        local working = not shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_fiber_liner")):CompletelyDestroyed()
+        local working = not shipManager:GetSystem(SYS_FIBER):CompletelyDestroyed()
 
 
         if working and not (Hyperspace.metaVariables.lily_fiber_liner_rendering_disabled and Hyperspace.metaVariables.lily_fiber_liner_rendering_disabled > 0) then
@@ -392,7 +396,7 @@ local function render_fiber_liner_effects(ship, experimental)
                 end
 
 
-                if priorityok and not (sys and sys:GetId() == Hyperspace.ShipSystem.NameToSystemId("lily_fiber_liner")) then
+                if priorityok and not (sys and sys:GetId() == SYS_FIBER) then
                     local rect = room.rect
 
 
@@ -411,6 +415,7 @@ local function render_fiber_liner_effects(ship, experimental)
             Graphics.CSurface.GL_RemoveColorTint()
         end
     end
+    mods.lilyinno.profiler.exit("fiber_render_sparks")
 end
 
 script.on_render_event(Defines.RenderEvents.SHIP_SPARKS, render_fiber_liner_effects, function() end)
@@ -419,6 +424,7 @@ local lily_recursionguard = false
 
 ---@diagnostic disable-next-line: undefined-field
 script.on_internal_event(Defines.InternalEvents.CALCULATE_STAT_POST, function(crew, stat, def, amount, value)
+    mods.lilyinno.profiler.enter("fiber_calc_stat")
     if mods.lilyinno.checkStartOK() then
         ---@type Hyperspace.CrewMember
         crew = crew
@@ -447,16 +453,17 @@ script.on_internal_event(Defines.InternalEvents.CALCULATE_STAT_POST, function(cr
             end
         end
     end
+    mods.lilyinno.profiler.exit("fiber_calc_stat")
     return Defines.Chain.CONTINUE, amount, value
 end)
 
 
-mods.multiverse.systemIcons[Hyperspace.ShipSystem.NameToSystemId("lily_fiber_liner")] = mods.multiverse
+mods.multiverse.systemIcons[SYS_FIBER] = mods.multiverse
     .register_system_icon("lily_fiber_liner")
 
 
 script.on_internal_event(Defines.InternalEvents.CONSTRUCT_SHIP_SYSTEM, function(system)
-    if system and system:GetId() == Hyperspace.ShipSystem.NameToSystemId("lily_fiber_liner") then
+    if system and system:GetId() == SYS_FIBER then
         system:ForceDecreasePower(system.healthState.second)
         system.bNeedsPower = false
         system.bBoostable = false

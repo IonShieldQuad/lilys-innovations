@@ -1,4 +1,6 @@
 local vter = mods.multiverse.vter
+local SYS_ECM = Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")
+local SYS_INF = Hyperspace.ShipSystem.NameToSystemId("lily_infusion_bay")
 local string_starts = mods.multiverse.string_starts
 local screen_fade = mods.multiverse.screen_fade
 local screen_shake = mods.multiverse.screen_shake
@@ -13,7 +15,7 @@ script.on_internal_event(Defines.InternalEvents.HAS_EQUIPMENT, function (shipMan
         --local haseq = shipManager:HasAugmentation("LILY_ASB_SCRAMBLER") or
         --    shipManager:HasAugmentation("AUG_LILY_ULTRA_ECM") or shipManager:HasAugmentation("EX_LILY_ECM_ASB_SCRAMBLER") or
         --shipManager:HasAugmentation("UPG_LILY_ECM_ASB_SCRAMBLER")
-        if shipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) and shipManager:HasEquipment("LILY_ECM_ASB_SCRAMBLER") > 0 then
+        if shipManager:HasSystem(SYS_ECM) and shipManager:HasEquipment("LILY_ECM_ASB_SCRAMBLER") > 0 then
             if Hyperspace.App.world.space and (Hyperspace.App.world.space.bPDS or (Hyperspace.playerVariables and Hyperspace.playerVariables["mods_lilyinno_ecmsuite_asb_disabled"] > 0)) then
                 value = 1
             end

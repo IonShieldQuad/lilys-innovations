@@ -75,6 +75,7 @@ end
 
 
 local vter = mods.multiverse.vter
+local SYS_SHOCK = Hyperspace.ShipSystem.NameToSystemId("lily_shock_neutralizer")
 
 
 local activationTimer = {}
@@ -87,7 +88,7 @@ loadComplete[1] = false
 
 --Handles tooltips and mousever descriptions per level
 local function get_level_description_lily_shock_neutralizer(systemId, level, tooltip)
-    if systemId == Hyperspace.ShipSystem.NameToSystemId("lily_shock_neutralizer") then
+    if systemId == SYS_SHOCK then
                 if tooltip then
             if level == 0 then
                 return Hyperspace.Text:GetText("tooltip_lily_system_disabled")
@@ -149,7 +150,8 @@ local function lily_shock_neutralizer_click(systemBox, shift)
             local shipManager = Hyperspace.ships.player
             local lily_shock_neutralizer_system = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId(
             "lily_shock_neutralizer"))
-            userdata_table(shipManager, "mods.lilyinno.shockneutralizer").selectmode = true
+            local sys_shock_data = userdata_table(shipManager, "mods.lilyinno.shockneutralizer")
+            sys_shock_data.selectmode = true
         end
     end
     return Defines.Chain.CONTINUE
@@ -169,10 +171,11 @@ script.on_internal_event(Defines.InternalEvents.SYSTEM_BOX_KEY_DOWN, function(sy
         lastKeyDown = key
         --print("press key:"..key.." shift:"..tostring(shift))
         local shipManager = Hyperspace.ships.player
-        if not Hyperspace.ships.player:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_shock_neutralizer")) then return end
+        if not Hyperspace.ships.player:HasSystem(SYS_SHOCK) then return end
         if key == 98 then
             if activationTimer[1] >= 1 then
-                userdata_table(shipManager, "mods.lilyinno.shockneutralizer").selectmode = true
+                local sys_shock_data = userdata_table(shipManager, "mods.lilyinno.shockneutralizer")
+                sys_shock_data.selectmode = true
             end
         end
     end
@@ -227,10 +230,12 @@ end)
 
 --Handles custom rendering
 local function lily_shock_neutralizer_render(systemBox, ignoreStatus)
+    mods.lilyinno.profiler.enter("shock_render_sysbox_1")
     if is_lily_shock_neutralizer(systemBox) then
         local activateButton = systemBox.table.activateButton
         local shipManager = Hyperspace.ships.player
-        local lily_shock_neutralizer_system = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_shock_neutralizer"))
+        local lily_shock_neutralizer_system = shipManager:GetSystem(SYS_SHOCK)
+        local sys_shock_data = userdata_table(shipManager, "mods.lilyinno.shockneutralizer")
         activateButton.bActive = (not lily_shock_neutralizer_system:CompletelyDestroyed()) and activationTimer[shipManager.iShipId] >= 1
 
         if activateButton.bHover then
@@ -266,6 +271,7 @@ local function lily_shock_neutralizer_render(systemBox, ignoreStatus)
             systemBox.table.activateButton:OnRender()
         end
     end
+    mods.lilyinno.profiler.exit("shock_render_sysbox_1")
 end
 script.on_render_event(Defines.RenderEvents.SYSTEM_BOX,
     function(systemBox, ignoreStatus)
@@ -303,6 +309,7 @@ script.on_internal_event(Defines.InternalEvents.ON_TICK, function()
 end)
 
 script.on_render_event(Defines.RenderEvents.MOUSE_CONTROL, function()
+    mods.lilyinno.profiler.enter("shock_render_mouse")
     local commandGui = Hyperspace.App.gui
     local shipManager = Hyperspace.ships.player
 
@@ -332,19 +339,21 @@ script.on_render_event(Defines.RenderEvents.MOUSE_CONTROL, function()
 
         end
     end
+    mods.lilyinno.profiler.exit("shock_render_mouse")
 end, function() end)
 
 ---Click on a room to select it
 ---@param shipManager Hyperspace.ShipManager
 ---@param roomId integer
 local function selectRoom(shipManager, roomId)
+    local sys_shock_data = userdata_table(shipManager, "mods.lilyinno.shockneutralizer")
     if roomId == -1 or roomId >= shipManager.ship.vRoomList:size() then
-        userdata_table(shipManager, "mods.lilyinno.shockneutralizer").targetroom = nil
-        userdata_table(shipManager, "mods.lilyinno.shockneutralizer").selectmode = false
-        userdata_table(shipManager, "mods.lilyinno.shockneutralizer").bonusrooms = {}
+        sys_shock_data.targetroom = nil
+        sys_shock_data.selectmode = false
+        sys_shock_data.bonusrooms = {}
     else
-        userdata_table(shipManager, "mods.lilyinno.shockneutralizer").targetroom = roomId
-        userdata_table(shipManager, "mods.lilyinno.shockneutralizer").selectmode = false
+        sys_shock_data.targetroom = roomId
+        sys_shock_data.selectmode = false
         --if shipManager:HasAugmentation("UPG_LILY_WIDE_NEUTRALIZE") > 0 or shipManager:HasAugmentation("EX_LILY_WIDE_NEUTRALIZE") > 0 then
         local adjRooms
         if (shipManager:HasAugmentation("UPG_LILY_WIDE_NEUTRALIZE") + shipManager:HasAugmentation("EX_LILY_WIDE_NEUTRALIZE")) >= 2 then
@@ -352,7 +361,7 @@ local function selectRoom(shipManager, roomId)
         else
             adjRooms = get_adjacent_rooms(shipManager.iShipId, roomId, false)
         end
-        userdata_table(shipManager, "mods.lilyinno.shockneutralizer").bonusrooms = adjRooms
+        sys_shock_data.bonusrooms = adjRooms
     end
 end
 
@@ -385,9 +394,11 @@ end)
 
 
 script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
-    if shipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_shock_neutralizer")) then
+    if shipManager:HasSystem(SYS_SHOCK) then
+        mods.lilyinno.profiler.enter("shock_ship_loop")
         local lily_shock_neutralizer_system = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId(
         "lily_shock_neutralizer"))
+        local sys_shock_data = userdata_table(shipManager, "mods.lilyinno.shockneutralizer")
 
         --Remove ion if it has any
         if lily_shock_neutralizer_system.iLockCount > 0 then
@@ -434,7 +445,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
             sfxPlayed = true
         end
 
-        local targetroom = userdata_table(shipManager, "mods.lilyinno.shockneutralizer").targetroom
+        local targetroom = sys_shock_data.targetroom
         if targetroom and targetroom >= 0 then
             local sys = shipManager:GetSystemInRoom(targetroom)
 
@@ -450,7 +461,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
             end
 
         end
-        local bonusrooms = userdata_table(shipManager, "mods.lilyinno.shockneutralizer").bonusrooms
+        local bonusrooms = sys_shock_data.bonusrooms
         if bonusrooms and (shipManager:HasAugmentation("UPG_LILY_WIDE_NEUTRALIZE") > 0 or shipManager:HasAugmentation("EX_LILY_WIDE_NEUTRALIZE") > 0) then
             for id, coord in pairs(bonusrooms) do
                 local sys = shipManager:GetSystemInRoom(id)
@@ -511,6 +522,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
 
         --print(targetroom, Hyperspace.metaVariables["mods_lilyinno_shockneutralizer_" .. shipManager.iShipId])
         --print("mods_lilyinno_shockneutralizer_" .. shipManager.iShipId)
+        mods.lilyinno.profiler.exit("shock_ship_loop")
     elseif shipManager.iShipId == 0 then
         Hyperspace.playerVariables.lily_shock_neutralizer = 0
     end
@@ -521,7 +533,7 @@ script.on_internal_event(Defines.InternalEvents.SET_BONUS_POWER, function(system
     local storm = Hyperspace.App.world.space.bStorm == true
     storm = storm or Hyperspace.App.world.space.pulsarLevel
 
-    if storm and ship and ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_shock_neutralizer")) then
+    if storm and ship and ship:HasSystem(SYS_SHOCK) then
         local targetroom = userdata_table(ship, "mods.lilyinno.shockneutralizer").targetroom
         if targetroom and targetroom >= 0 and targetroom == system:GetRoomId() then
             local lily_shock_neutralizer_system = ship:GetSystem(Hyperspace.ShipSystem.NameToSystemId(
@@ -544,11 +556,12 @@ end)
 
 local function render_shock_neutralizer_effects(ship, experimental)
     local shipManager = Hyperspace.ships(ship.iShipId)
-    if shipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_shock_neutralizer")) then
+    if shipManager:HasSystem(SYS_SHOCK) then
         local rooms = ship.vRoomList
-        local targetroom = userdata_table(shipManager, "mods.lilyinno.shockneutralizer").targetroom
+        local sys_shock_data = userdata_table(shipManager, "mods.lilyinno.shockneutralizer")
+        local targetroom = sys_shock_data.targetroom
 
-        local level = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_shock_neutralizer")):GetEffectivePower()
+        local level = shipManager:GetSystem(SYS_SHOCK):GetEffectivePower()
 
         if level > 0 then
             local yellow = false
@@ -581,7 +594,7 @@ local function render_shock_neutralizer_effects(ship, experimental)
                 Graphics.CSurface.GL_PopMatrix()
             end
 
-            local bonusrooms = userdata_table(shipManager, "mods.lilyinno.shockneutralizer").bonusrooms
+            local bonusrooms = sys_shock_data.bonusrooms
             if bonusrooms and (shipManager:HasAugmentation("UPG_LILY_WIDE_NEUTRALIZE") > 0 or shipManager:HasAugmentation("EX_LILY_WIDE_NEUTRALIZE") > 0) then
                 for id, coord in pairs(bonusrooms) do
                     local roomdata = rooms[id]
@@ -620,7 +633,7 @@ script.on_render_event(Defines.RenderEvents.SHIP_FLOOR, function() end, render_s
 
 
 
-mods.multiverse.systemIcons[Hyperspace.ShipSystem.NameToSystemId("lily_shock_neutralizer")] = mods.multiverse
+mods.multiverse.systemIcons[SYS_SHOCK] = mods.multiverse
     .register_system_icon("lily_shock_neutralizer")
 
 
@@ -675,14 +688,16 @@ script.on_render_event(Defines.RenderEvents.SYSTEM_BOX,
     function(systemBox, ignoreStatus)
         return Defines.Chain.CONTINUE
     end, function(systemBox, ignoreStatus)
+        mods.lilyinno.profiler.enter("shock_render_sysbox_2")
         local shipManager
         if systemBox and systemBox.pSystem and systemBox.pSystem._shipObj then
             shipManager = Hyperspace.ships(systemBox.pSystem._shipObj.iShipId)
         end
 
-        if shipManager and shipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_shock_neutralizer")) then
-            local targetroom = userdata_table(shipManager, "mods.lilyinno.shockneutralizer").targetroom
-            local level = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_shock_neutralizer"))
+        if shipManager and shipManager:HasSystem(SYS_SHOCK) then
+            local sys_shock_data = userdata_table(shipManager, "mods.lilyinno.shockneutralizer")
+            local targetroom = sys_shock_data.targetroom
+            local level = shipManager:GetSystem(SYS_SHOCK)
             :GetEffectivePower()
             if level > 0 then
                 local sys = targetroom and shipManager:GetSystemInRoom(targetroom)
@@ -702,7 +717,7 @@ script.on_render_event(Defines.RenderEvents.SYSTEM_BOX,
 
                 end
 
-                local bonusrooms = userdata_table(shipManager, "mods.lilyinno.shockneutralizer").bonusrooms
+                local bonusrooms = sys_shock_data.bonusrooms
                 if bonusrooms and (shipManager:HasAugmentation("UPG_LILY_WIDE_NEUTRALIZE") > 0 or shipManager:HasAugmentation("EX_LILY_WIDE_NEUTRALIZE") > 0) then
                     local room = systemBox.pSystem.roomId
                     if bonusrooms[room] then
@@ -718,10 +733,11 @@ script.on_render_event(Defines.RenderEvents.SYSTEM_BOX,
                 end
             end
         end
+        mods.lilyinno.profiler.exit("shock_render_sysbox_2")
     end)
 
 script.on_internal_event(Defines.InternalEvents.CONSTRUCT_SHIP_SYSTEM, function(system)
-    if system and system:GetId() == Hyperspace.ShipSystem.NameToSystemId("lily_shock_neutralizer") then
+    if system and system:GetId() == SYS_SHOCK then
         system:ForceDecreasePower(system.healthState.second)
         system.bNeedsPower = false
         system.bBoostable = false

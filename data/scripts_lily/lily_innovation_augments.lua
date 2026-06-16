@@ -58,12 +58,19 @@ end)
 
 local sun = false
 
+local surgeCache = {}
+surgeCache[0] = false
+surgeCache[1] = false
+
 script.on_game_event("BLUE_GIANT", false, function() sun = true end)
 script.on_game_event("BLUE_GIANT_FLARE", false, function() sun = true end)
 
 script.on_internal_event(Defines.InternalEvents.JUMP_LEAVE, function() sun = false end)
 
 script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
+    if shipManager then
+        surgeCache[shipManager.iShipId] = (shipManager:HasAugmentation("UPG_LILY_BATTERY_SURGE_OVERDRIVE") > 0 or shipManager:HasAugmentation("EX_LILY_BATTERY_SURGE_OVERDRIVE") > 0)
+    end
 
     if shipManager.cloneSystem and shipManager.cloneSystem.healthState.second > 0 then
         if shipManager:HasAugmentation("UPG_LILY_CLONEBAY_REGEN") > 0 or shipManager:HasAugmentation("EX_LILY_CLONEBAY_REGEN") > 0 then
@@ -325,7 +332,8 @@ end)
 
 
 script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function(shipManager, augment, value)
-    if shipManager and (shipManager:HasAugmentation("UPG_LILY_BATTERY_SURGE_OVERDRIVE") > 0 or shipManager:HasAugmentation("EX_LILY_BATTERY_SURGE_OVERDRIVE") > 0) then
+    mods.lilyinno.profiler.enter("aug_aug_val")
+    if shipManager and surgeCache[shipManager.iShipId] then
         local battery = shipManager.batterySystem
 
         if battery and battery.bTurnedOn then
@@ -337,9 +345,9 @@ script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function
                 value = value + level * 0.15
             end
         end
-        
 
     end
+    mods.lilyinno.profiler.exit("aug_aug_val")
     return Defines.Chain.CONTINUE, value
 end)
 

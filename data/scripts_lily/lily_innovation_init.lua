@@ -28,6 +28,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
     
     --print("ok", mods.lilyinno.checkStartOK())
     --print("t", mods.lilyinno.startTimer.currTime)
+    if mods.lilyinno.profiler and mods.lilyinno.profiler.enabled and shipManager and shipManager.iShipId == 0 then mods.lilyinno.profiler.tick() end
     if shipManager and shipManager.iShipId == 0 and mods.lilyinno.checkVarsOK() and mods.lilyinno.startOk == false then
         mods.lilyinno.startTimer = (mods.lilyinno.startTimer or 0) + time_increment()
 

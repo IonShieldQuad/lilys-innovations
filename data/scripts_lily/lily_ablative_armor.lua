@@ -113,6 +113,7 @@ end
 
 
 local vter = mods.multiverse.vter
+local SYS_ABL = Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")
 
 
 local armorTimer = {}
@@ -124,8 +125,8 @@ local loadComplete = {}
 
 --Handles tooltips and mousever descriptions per level
 local function get_level_description_lily_ablative_armor(systemId, level, tooltip)
-    --print(systemId .. "/" .. Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor"))
-    if systemId == Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor") then
+    --print(systemId .. "/" .. SYS_ABL)
+    if systemId == SYS_ABL then
         --print(tostring(level * 2) .. "/" .. tostring(0.75 + ((level > 1) and 0.25 or 0) + level * 0.25) .. "/" .. tostring(10 * math.max(0, (level - 3))) .. "%")
         --return (tostring(level * 2) .. "/" .. tostring(0.75 + ((level > 1) and 0.25 or 0) + level * 0.25) .. "/" .. tostring(10 * math.max(0, (level - 3))) .. "%")
         if tooltip then
@@ -204,7 +205,7 @@ script.on_internal_event(Defines.InternalEvents.SYSTEM_BOX_KEY_DOWN, function(sy
         lastKeyDown = key
         --print("press key:"..key.." shift:"..tostring(shift))
         local shipManager = Hyperspace.ships.player
-        if not Hyperspace.ships.player:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")) then return end
+        if not Hyperspace.ships.player:HasSystem(SYS_ABL) then return end
         if key == 97 and shift then
             local lily_ablative_armor_system = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId(
                 "lily_ablative_armor"))
@@ -300,7 +301,7 @@ end)
 local function lily_ablative_armor_render(systemBox, ignoreStatus)
     if is_lily_ablative_armor(systemBox) then
         local shipManager = Hyperspace.ships.player
-        local lily_ablative_armor_system = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor"))
+        local lily_ablative_armor_system = shipManager:GetSystem(SYS_ABL)
 
 
 
@@ -329,22 +330,22 @@ script.on_render_event(Defines.RenderEvents.SYSTEM_BOX,
 --   Graphics.GL_Color(1, 1, 1, 1), 1.0, false)
 script.on_internal_event(Defines.InternalEvents.HAS_AUGMENTATION, function(ship, augment, value)
     if augment == "ION_ARMOR" then
-        if ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")) then
-            local lily_ablative_armor_system = ship:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor"))
+        if ship:HasSystem(SYS_ABL) then
+            local lily_ablative_armor_system = ship:GetSystem(SYS_ABL)
             return Defines.Chain.CONTINUE,
             value + math.min(1, math.max(0, lily_ablative_armor_system.healthState.second - 3))
         end
     end
     if augment == "ROCK_ARMOR" then
-        if ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")) then
-            local lily_ablative_armor_system = ship:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor"))
+        if ship:HasSystem(SYS_ABL) then
+            --local lily_ablative_armor_system = ship:GetSystem(SYS_ABL)
             return Defines.Chain.CONTINUE, value + 1
         end
     end
     if augment == "SYSTEM_CASING" then
-        if ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")) then
-            local lily_ablative_armor_system = ship:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor"))
-            return Defines.Chain.CONTINUE, value + 1
+        if ship:HasSystem(SYS_ABL) then
+            local lily_ablative_armor_system = ship:GetSystem(SYS_ABL)
+            --return Defines.Chain.CONTINUE, value + 1
         end
     end
 
@@ -356,39 +357,46 @@ end)
 
 
 script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function(ship, augment, value)
+    mods.lilyinno.profiler.enter("abl_aug_val")
 
     if augment == "ION_ARMOR" then
-        if ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")) then
-            local lily_ablative_armor_system = ship:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor"))
+        if ship:HasSystem(SYS_ABL) then
+            local lily_ablative_armor_system = ship:GetSystem(SYS_ABL)
             if lily_ablative_armor_system.iHackEffect > 1 then
+                mods.lilyinno.profiler.exit("abl_aug_val")
                 return Defines.Chain.CONTINUE, value
             end
+            mods.lilyinno.profiler.exit("abl_aug_val")
             return Defines.Chain.CONTINUE, value + 0.1 * math.max(0, lily_ablative_armor_system:GetEffectivePower() - 3)
         end
     end
     if augment == "ROCK_ARMOR" then
-        if ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")) then
-            local lily_ablative_armor_system = ship:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor"))
+        if ship:HasSystem(SYS_ABL) then
+            --local lily_ablative_armor_system = ship:GetSystem(SYS_ABL)
+            mods.lilyinno.profiler.exit("abl_aug_val")
             return Defines.Chain.CONTINUE, value + 0.1
         end
     end
     if augment == "SYSTEM_CASING" then
-        if ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")) then
-            local lily_ablative_armor_system = ship:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor"))
+        if ship:HasSystem(SYS_ABL) then
+            --local lily_ablative_armor_system = ship:GetSystem(SYS_ABL)
+            mods.lilyinno.profiler.exit("abl_aug_val")
             return Defines.Chain.CONTINUE, value + 0.1
         end
     end
 
 
-
+    mods.lilyinno.profiler.exit("abl_aug_val")
     return Defines.Chain.CONTINUE, value
 end)
 
 
 
 script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
-    if shipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")) then
-        local lily_ablative_armor_system = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor"))
+    if shipManager:HasSystem(SYS_ABL) then
+        mods.lilyinno.profiler.enter("abl_ship_loop")
+        local lily_ablative_armor_system = shipManager:GetSystem(SYS_ABL)
+        local sys_abl_data = userdata_table(shipManager, "mods.lilyinno.ablativearmor")
 
 
 
@@ -426,17 +434,17 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
                     multiplier = multiplier * 10
                 end
         end
-        if userdata_table(shipManager, "mods.lilyinno.ablativearmor").second and maxLayers > userdata_table(shipManager, "mods.lilyinno.ablativearmor").second then
-            userdata_table(shipManager, "mods.lilyinno.ablativearmor").first = maxLayers
+        if sys_abl_data.second and maxLayers > sys_abl_data.second then
+            sys_abl_data.first = maxLayers
         end
-        userdata_table(shipManager, "mods.lilyinno.ablativearmor").second = maxLayers
-        if not userdata_table(shipManager, "mods.lilyinno.ablativearmor").first then
-                userdata_table(shipManager, "mods.lilyinno.ablativearmor").first = userdata_table(shipManager,"mods.lilyinno.ablativearmor").second
-            --userdata_table(shipManager, "mods.lilyinno.ablativearmor").first = 0
+        sys_abl_data.second = maxLayers
+        if not sys_abl_data.first then
+                sys_abl_data.first = userdata_table(shipManager,"mods.lilyinno.ablativearmor").second
+            --sys_abl_data.first = 0
         end
 
         --if shipManager.iShipId == 1 then multiplier = multiplier * 0.7 end
-        local currentLayers = userdata_table(shipManager, "mods.lilyinno.ablativearmor").first or 0
+        local currentLayers = sys_abl_data.first or 0
             --print(currentLayers)
         if not mods.lilyinno.checkVarsOK() then
             loadComplete[shipManager.iShipId] = false
@@ -469,7 +477,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
                 --if maxLayers > 5 then shipManager.shieldSystem.shields.power.super.second = maxLayers end
                 --shipManager.shieldSystem:AddSuperShield(shipManager.shieldSystem.superUpLoc)
                 currentLayers = currentLayers + 1
-                userdata_table(shipManager, "mods.lilyinno.ablativearmor").first = currentLayers
+                sys_abl_data.first = currentLayers
                 armorTimer[shipManager.iShipId] = 0
                 Hyperspace.Sounds:PlaySoundMix("lily_ablative_armor_restore_1", -1, false)
                 --shipManager.shieldSystem.shields.power.super.second = shipManager.shieldSystem.shields.power.super.first
@@ -480,12 +488,14 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         if mods.lilyinno.checkVarsOK() and loadComplete[shipManager.iShipId] then
             Hyperspace.playerVariables["mods_lilyinno_ablativearmor_" .. (shipManager.iShipId > 0.5 and "1" or "0")] = currentLayers + 1
         end
+        mods.lilyinno.profiler.exit("abl_ship_loop")
     elseif shipManager.iShipId == 0 then
         Hyperspace.playerVariables.lily_ablative_armor = 0
     end
 end)
 
 script.on_render_event(Defines.RenderEvents.SHIP_SPARKS, function() end, function(ship)
+    mods.lilyinno.profiler.enter("abl_render_sparks")
     if not hulltile then
         armorTop = Hyperspace.Resources:CreateImagePrimitive(
             Hyperspace.Resources:GetImageId("statusUI/top_armor16.png"), 0,
@@ -530,9 +540,10 @@ script.on_render_event(Defines.RenderEvents.SHIP_SPARKS, function() end, functio
     end
     local shipManager = Hyperspace.ships(ship.iShipId)
     local enabled = not (Hyperspace.metaVariables.lily_ablative_armor_rendering_disabled and Hyperspace.metaVariables.lily_ablative_armor_rendering_disabled > 0)
-    if enabled and shipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")) then
-        local currentLayers = userdata_table(shipManager, "mods.lilyinno.ablativearmor").first or 0
-        local maxLayers = userdata_table(shipManager, "mods.lilyinno.ablativearmor").second or 0
+    local sys_abl_data = userdata_table(shipManager, "mods.lilyinno.ablativearmor")
+    if enabled and shipManager:HasSystem(SYS_ABL) then
+        local currentLayers = sys_abl_data.first or 0
+        local maxLayers = sys_abl_data.second or 0
 
         if maxLayers > 0 then
             local colors = {}
@@ -591,13 +602,16 @@ script.on_render_event(Defines.RenderEvents.SHIP_SPARKS, function() end, functio
             Graphics.CSurface.GL_RemoveColorTint()
         end
     end
+    mods.lilyinno.profiler.exit("abl_render_sparks")
 end)
 
 
 
 script.on_render_event(Defines.RenderEvents.SHIP_STATUS, function() end, function()
-    if Hyperspace.ships.player:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")) then
-        local lily_ablative_armor_system = Hyperspace.ships.player:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor"))
+    mods.lilyinno.profiler.enter("abl_render_status")
+    if Hyperspace.ships.player:HasSystem(SYS_ABL) then
+        local lily_ablative_armor_system = Hyperspace.ships.player:GetSystem(SYS_ABL)
+        local sys_abl_data = userdata_table(Hyperspace.ships.player, "mods.lilyinno.ablativearmor")
         local shields = false
         if Hyperspace.ships.player:HasSystem(Hyperspace.ShipSystem.NameToSystemId("shields")) then
             shields = true
@@ -612,8 +626,8 @@ script.on_render_event(Defines.RenderEvents.SHIP_STATUS, function() end, functio
         Graphics.CSurface.GL_RenderPrimitive(armorTop)
         --Graphics.CSurface.GL_DrawRect(25 + 7, 87 + 2, (armorTimer[0] / (5)) * 94, 4, Graphics.GL_Color(1, 1, 1, 1));
         local shipManager = Hyperspace.ships.player
-        local currentLayers = userdata_table(shipManager, "mods.lilyinno.ablativearmor").first or 0
-        local maxLayers = userdata_table(shipManager, "mods.lilyinno.ablativearmor").second or 0
+        local currentLayers = sys_abl_data.first or 0
+        local maxLayers = sys_abl_data.second or 0
         local drawn = 0
         if currentLayers ~= nil and maxLayers ~= nil then
         Graphics.CSurface.GL_Translate(31, 7 + 10, 0)
@@ -672,10 +686,11 @@ script.on_render_event(Defines.RenderEvents.SHIP_STATUS, function() end, functio
             Graphics.CSurface.GL_PopMatrix()
         end
     end
+    mods.lilyinno.profiler.exit("abl_render_status")
 end)
 
 
-mods.multiverse.systemIcons[Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")] = mods.multiverse
+mods.multiverse.systemIcons[SYS_ABL] = mods.multiverse
 .register_system_icon("lily_ablative_armor")
 
 
@@ -683,7 +698,7 @@ mods.multiverse.systemIcons[Hyperspace.ShipSystem.NameToSystemId("lily_ablative_
 local lily_ablating = false
 
 script.on_internal_event(Defines.InternalEvents.DAMAGE_BEAM, function(ship, projectile, location, damage, newTile, beamHit)
-    if ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")) then
+    if ship:HasSystem(SYS_ABL) then
         local currentLayers = userdata_table(ship, "mods.lilyinno.ablativearmor").first or 0
         local maxLayers = userdata_table(ship, "mods.lilyinno.ablativearmor").second or 0
         if currentLayers == nil or currentLayers == 0 or beamHit == Defines.BeamHit.SAME_TILE then
@@ -920,7 +935,7 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_BEAM, function(ship, proj
 end)
 
 script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA, function(ship, projectile, location, damage, forceHit, shipFriendlyFire)
-    if ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")) then
+    if ship:HasSystem(SYS_ABL) then
         local currentLayers = userdata_table(ship, "mods.lilyinno.ablativearmor").first or 0
         local maxLayers = userdata_table(ship, "mods.lilyinno.ablativearmor").second or 0
 
@@ -951,13 +966,14 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA, function(ship, proj
         print("ID:" .. projectile.ownerId)
         print("Type:" .. projectile:GetType())
     end--]]
-    if ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")) and lily_ablating then
+    if ship:HasSystem(SYS_ABL) and lily_ablating then
         damage.iSystemDamage = -damage.iDamage
         damage.iPersDamage = -damage.iDamage
     end
-    if ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")) and not lily_ablating then
-        local currentLayers = userdata_table(ship, "mods.lilyinno.ablativearmor").first or 0
-        local maxLayers = userdata_table(ship, "mods.lilyinno.ablativearmor").second or 0
+    if ship:HasSystem(SYS_ABL) and not lily_ablating then
+        local sys_abl_data = userdata_table(ship, "mods.lilyinno.ablativearmor")
+            local currentLayers = sys_abl_data.first or 0
+            local maxLayers = sys_abl_data.second or 0
 
         --ASB
         if projectile and projectile.target and projectile:GetType() == 6 then
@@ -1141,15 +1157,16 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA_HIT, function(ship, 
         print("ID:" .. projectile.ownerId)
         print("Type:" .. projectile:GetType())
     end--]]
-    if ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")) and not lily_ablating then
+    if ship:HasSystem(SYS_ABL) and not lily_ablating then
+            local sys_abl_data = userdata_table(ship, "mods.lilyinno.ablativearmor")
         local armorDamage = nil
         local neg = true
         if projectile then
             armorDamage = projectile and userdata_table(projectile, "mods.lilyinno.ablativearmor").armorDamage
             neg = projectile and userdata_table(projectile, "mods.lilyinno.ablativearmor").neg
         end
-        local currentLayers = userdata_table(ship, "mods.lilyinno.ablativearmor").first or 0
-        local maxLayers = userdata_table(ship, "mods.lilyinno.ablativearmor").second or 0
+        local currentLayers = sys_abl_data.first or 0
+            local maxLayers = sys_abl_data.second or 0
 
         --asteroid bandaid fix
         if projectile and projectile:GetType() == 2 then
@@ -1314,7 +1331,7 @@ end)
 
 script.on_internal_event(Defines.InternalEvents.SYSTEM_ADD_DAMAGE, function(sys, projectile, amount)
     local ship = Hyperspace.ships(sys._shipObj.iShipId)
-    if ship and ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")) then
+    if ship and ship:HasSystem(SYS_ABL) then
         local currentLayers = userdata_table(ship, "mods.lilyinno.ablativearmor").first or 0
         local maxLayers = userdata_table(ship, "mods.lilyinno.ablativearmor").second or 0
 
@@ -1329,7 +1346,7 @@ end)
 
 
 script.on_internal_event(Defines.InternalEvents.JUMP_ARRIVE, function(ship) -- only player ships trigger JUMP_ARRIVE
-    if ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")) and ship:HasAugmentation("UPG_LILY_REGEN_ARMOR") ~= 0 or ship:HasAugmentation("EX_LILY_REGEN_ARMOR") ~= 0 then -- ship has aug
+    if ship:HasSystem(SYS_ABL) and ship:HasAugmentation("UPG_LILY_REGEN_ARMOR") ~= 0 or ship:HasAugmentation("EX_LILY_REGEN_ARMOR") ~= 0 then -- ship has aug
         local regen = 2 * math.max(1, ship:GetAugmentationValue("UPG_LILY_REGEN_ARMOR"))
         ship:DamageHull(-regen, true)
     end
@@ -1339,7 +1356,7 @@ script.on_internal_event(Defines.InternalEvents.JUMP_ARRIVE, function(ship) -- o
 end)
 
 script.on_internal_event(Defines.InternalEvents.ON_WAIT, function(ship) -- similar
-    if ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ablative_armor")) and ship:HasAugmentation("UPG_LILY_REGEN_ARMOR") ~= 0 or ship:HasAugmentation("EX_LILY_REGEN_ARMOR") ~= 0 then
+    if ship:HasSystem(SYS_ABL) and ship:HasAugmentation("UPG_LILY_REGEN_ARMOR") ~= 0 or ship:HasAugmentation("EX_LILY_REGEN_ARMOR") ~= 0 then
         local regen = 2 * math.max(1, ship:GetAugmentationValue("UPG_LILY_REGEN_ARMOR"))
         ship:DamageHull(-regen, true)
     end

@@ -91,12 +91,31 @@ end
 
 
 local vter = mods.multiverse.vter
+local SYS_ECM = Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")
 
 local extraAnimations = {}
 local rechargeTimer = {}
 rechargeTimer[0] = 0
 rechargeTimer[1] = 0
 local loadComplete = {}
+-- [OPTIMIZED] Cache blueprint names for missile confirmation
+if not mods.lilyinno.ecmsuite._missileNames then
+    local set = {}
+    local function addList(listName)
+        local list = Hyperspace.Blueprints:GetBlueprintList(listName)
+        for name in mods.multiverse.vter(list) do
+            set[name] = true
+        end
+    end
+    addList("BLUELIST_MISSILES_ALL")
+    addList("BLUELIST_MINELAUNCHERS_ALL")
+    local recyclers = Hyperspace.Blueprints:GetBlueprintList("LIST_CHECK_RECYCLER")
+    for name in mods.multiverse.vter(recyclers) do
+        set[name] = true
+    end
+    mods.lilyinno.ecmsuite._missileNames = set
+end
+
 loadComplete[0] = false
 loadComplete[1] = false
 
@@ -114,7 +133,7 @@ uecmCache[1] = false
 
 --Handles tooltips and mousever descriptions per level
 local function get_level_description_lily_ecm_suite(systemId, level, tooltip)
-    if systemId == Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite") then
+    if systemId == SYS_ECM then
         if tooltip then
             if level == 0 then
                 return Hyperspace.Text:GetText("tooltip_lily_ecm_suite_disabled")
@@ -176,7 +195,7 @@ end
 ---@return integer maxCharges ranging from 0 to 8
 local function get_max_ecm_charges(shipManager)
     if not shipManager then return 0 end
-    local system = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite"))
+    local system = shipManager:GetSystem(SYS_ECM)
     if not system then return 0 end
 
     if not system:Functioning() == 0 then return 0 end
@@ -310,7 +329,7 @@ local powerDownSounds = {
 ---@return number 0 is ready/unactive, positive number are active duration in seconds, negative numbers are cooldown in seconds
 mods.lilyinno.ecmsuite.getState = function(shipManager, ability)
     if not shipManager then return 0 end
-    return userdata_table(shipManager, "mods.lilyinno.ecmsuite")[ability .. "State"] or 0
+    return (userdata_table(shipManager, "mods.lilyinno.ecmsuite")[ability .. "State"] or 0)
 end
 
 ---Gets current states of all abilities of ECM Suite for given ship
@@ -369,13 +388,9 @@ end
 ---Updates the state of ECM abilites of given ship, for use in SHIP_LOOP
 ---@param shipManager Hyperspace.ShipManager
 mods.lilyinno.ecmsuite.update = function(shipManager)
-    ---@type table<abilities, number>
-    local states = {}
-    for name, _ in pairs(abilities) do
-        states[name] = mods.lilyinno.ecmsuite.getState(shipManager, name)
-    end
     local dt = time_increment()
-    for name, state in pairs(states) do
+    for name in pairs(abilities) do
+        local state = mods.lilyinno.ecmsuite.getState(shipManager, name)
         if state > 0 then
             if state - dt <= 0 then
                 if (name =="offdrones" or name == "defdrones") and (shipManager:HasAugmentation("UPG_LILY_ECM_ANTIDRONE") + shipManager:HasAugmentation("UPG_LILY_ECM_ANTIDRONE") > 0) then
@@ -412,8 +427,9 @@ mods.lilyinno.ecmsuite.activateAbility = function(shipManager, ability)
         states[name] = mods.lilyinno.ecmsuite.getState(shipManager, name)
     end
 
-    local sys = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite"))
-    local charges = userdata_table(shipManager, "mods.lilyinno.ecmsuite").charges or 0
+    local sys_ecm_data = userdata_table(shipManager, "mods.lilyinno.ecmsuite")
+    local sys = shipManager:GetSystem(SYS_ECM)
+    local charges = sys_ecm_data.charges or 0
 
     if sys and sys:Functioning() and states[ability] == 0 then
         local reqCharges = chargeCostDefaults[ability]
@@ -429,10 +445,10 @@ mods.lilyinno.ecmsuite.activateAbility = function(shipManager, ability)
                mods.lilyinno.ecmsuite.resetStates(shipManager, false, false, true)
             end
             charges = charges - reqCharges
-            userdata_table(shipManager, "mods.lilyinno.ecmsuite").charges = charges
+            sys_ecm_data.charges = charges
             mods.lilyinno.ecmsuite.setState(shipManager, ability, activationTimeDefaults[ability])
             if ability == "jammer" then
-                userdata_table(shipManager, "mods.lilyinno.ecmsuite").jammerStrength = strength
+                sys_ecm_data.jammerStrength = strength
             end
             mods.lilyinno.ecmsuite.playAbilityEffects(shipManager, ability)
         end
@@ -451,7 +467,7 @@ mods.lilyinno.ecmsuite.playAbilityEffects = function(shipManager, ability)
         end
     end
 
-    local room = shipManager:GetSystemRoom(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite"))
+    local room = shipManager:GetSystemRoom(SYS_ECM)
     if ability ~= "supercharge" and room then
         local center = shipManager:GetRoomCenter(room)
         local anim = Hyperspace.Animations:GetAnimation("lily_ecm_wave")
@@ -465,19 +481,20 @@ end
 ---@param shipManager Hyperspace.ShipManager
 mods.lilyinno.ecmsuite.saveStates = function(shipManager)
     if mods.lilyinno.checkVarsOK() then
+        local sys_ecm_data = userdata_table(shipManager, "mods.lilyinno.ecmsuite")
         Hyperspace.playerVariables["mods_lilyinno_ecmsuite_charges_" .. (shipManager.iShipId > 0.5 and "1" or "0")] =
-        (userdata_table(shipManager, "mods.lilyinno.ecmsuite").charges or 0) + 1
+        (sys_ecm_data.charges or 0) + 1
         local states = mods.lilyinno.ecmsuite.getStateTable(shipManager)
         for name, value in pairs(states) do
             Hyperspace.playerVariables["mods_lilyinno_ecmsuite_state_" .. name .. "_" .. (shipManager.iShipId > 0.5 and "1" or "0")] =
                 math.ceil(value * 100)
         end
         Hyperspace.playerVariables["mods_lilyinno_ecmsuite_jammertarget_" .. (shipManager.iShipId > 0.5 and "1" or "0")] =
-        (userdata_table(shipManager, "mods.lilyinno.ecmsuite").jammerTargetroom or 0) + 1
+        (sys_ecm_data.jammerTargetroom or 0) + 1
         Hyperspace.playerVariables["mods_lilyinno_ecmsuite_jammerstrength_" .. (shipManager.iShipId > 0.5 and "1" or "0")] =
-        (userdata_table(shipManager, "mods.lilyinno.ecmsuite").jammerStrength or 0) + 1
+        (sys_ecm_data.jammerStrength or 0) + 1
         Hyperspace.playerVariables["mods_lilyinno_ecmsuite_electrotarget_" .. (shipManager.iShipId > 0.5 and "1" or "0")] =
-        (userdata_table(shipManager, "mods.lilyinno.ecmsuite").electroTargetroom or 0) + 1
+        (sys_ecm_data.electroTargetroom or 0) + 1
     end
 end
 
@@ -485,19 +502,20 @@ end
 ---@param shipManager Hyperspace.ShipManager
 mods.lilyinno.ecmsuite.loadStates = function(shipManager)
     if mods.lilyinno.checkVarsOK() then
+        local sys_ecm_data = userdata_table(shipManager, "mods.lilyinno.ecmsuite") 
         local v = (Hyperspace.playerVariables["mods_lilyinno_ecmsuite_charges_" .. (shipManager.iShipId > 0.5 and "1" or "0")] or 0)
         if v > 0 then
-            userdata_table(shipManager, "mods.lilyinno.ecmsuite").charges = v - 1
+            sys_ecm_data.charges = v - 1
         end
         for name, _ in pairs(abilities) do
             mods.lilyinno.ecmsuite.setState(shipManager, name,
             (Hyperspace.playerVariables["mods_lilyinno_ecmsuite_state_" .. name .. "_" .. (shipManager.iShipId > 0.5 and "1" or "0")] or 0) / 100)
         end
-        userdata_table(shipManager, "mods.lilyinno.ecmsuite").jammerTargetroom =
+        sys_ecm_data.jammerTargetroom =
         (Hyperspace.playerVariables["mods_lilyinno_ecmsuite_jammertarget_" .. (shipManager.iShipId > 0.5 and "1" or "0")] or 0) - 1
-        userdata_table(shipManager, "mods.lilyinno.ecmsuite").jammerStrength =
+        sys_ecm_data.jammerStrength =
         (Hyperspace.playerVariables["mods_lilyinno_ecmsuite_jammerstrength_" .. (shipManager.iShipId > 0.5 and "1" or "0")] or 0) - 1
-        userdata_table(shipManager, "mods.lilyinno.ecmsuite").electroTargetroom =
+        sys_ecm_data.electroTargetroom =
         (Hyperspace.playerVariables["mods_lilyinno_ecmsuite_electrotarget_" .. (shipManager.iShipId > 0.5 and "1" or "0")] or 0) - 1
     end
 end
@@ -681,10 +699,11 @@ local function lily_ecm_suite_click(systemBox, shift)
                     if name ~= "jammer" and name ~= "electro" then
                         mods.lilyinno.ecmsuite.activateAbility(shipManager, name)
                     else
+                        local sys_ecm_data = userdata_table(shipManager, "mods.lilyinno.ecmsuite")
                         if name == "jammer" then
-                            userdata_table(shipManager, "mods.lilyinno.ecmsuite").selectmode = selectmode.jammer
+                            sys_ecm_data.selectmode = selectmode.jammer
                         elseif name == "electro" then
-                            userdata_table(shipManager, "mods.lilyinno.ecmsuite").selectmode = selectmode.electro
+                            sys_ecm_data.selectmode = selectmode.electro
                         end
                     end
                 end
@@ -697,7 +716,8 @@ script.on_internal_event(Defines.InternalEvents.SYSTEM_BOX_MOUSE_CLICK, lily_ecm
 
 script.on_internal_event(Defines.InternalEvents.ON_MOUSE_R_BUTTON_DOWN, function(x, y)
     local shipManager = Hyperspace.ships.player
-    userdata_table(shipManager, "mods.lilyinno.ecmsuite").selectmode = selectmode.none
+    local sys_ecm_data = userdata_table(shipManager, "mods.lilyinno.ecmsuite")
+    sys_ecm_data.selectmode = selectmode.none
 end)
 
 
@@ -925,16 +945,18 @@ local function render_room(room, tileAnim, wallAnim, roomIconImage)
 end
 
 script.on_render_event(Defines.RenderEvents.SHIP_BREACHES, function() end, function(ship)
+    mods.lilyinno.profiler.enter("ecm_render_breach")
     local commandGui = Hyperspace.App.gui
     local shipManager = Hyperspace.ships(ship.iShipId)
     local otherShipManager = Hyperspace.ships(1 - ship.iShipId)
 
-    if shipManager and otherShipManager and otherShipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) then
-        local states = mods.lilyinno.ecmsuite.getStateTable(otherShipManager)
+    if shipManager and otherShipManager and otherShipManager:HasSystem(SYS_ECM) then
+        local states = statesCache[otherShipManager.iShipId]
+        local sys_ecm_data = userdata_table(shipManager, "mods.lilyinno.ecmsuite")
         if states["jammer"] > 0 then
             local room = userdata_table(otherShipManager, "mods.lilyinno.ecmsuite").jammerTargetroom
             if room and room >= 0 then
-                local anim = userdata_table(shipManager, "mods.lilyinno.ecmsuite").jammerAnim
+                local anim = sys_ecm_data.jammerAnim
                 if not anim then
                     --local center = shipManager:GetRoomCenter(room)
                     --local center = {x = 0, y = 0}
@@ -952,7 +974,7 @@ script.on_render_event(Defines.RenderEvents.SHIP_BREACHES, function() end, funct
                     anim.down.tracker:SetLoop(true, 0)
                     anim.left.tracker:SetLoop(true, 0)
                     anim.right.tracker:SetLoop(true, 0)
-                    userdata_table(shipManager, "mods.lilyinno.ecmsuite").jammerAnim = anim
+                    sys_ecm_data.jammerAnim = anim
                 end
                 local animprim = {
                     up = anim.up.primitive,
@@ -972,7 +994,7 @@ script.on_render_event(Defines.RenderEvents.SHIP_BREACHES, function() end, funct
         if states["electro"] > 0 then
             local room = userdata_table(otherShipManager, "mods.lilyinno.ecmsuite").electroTargetroom
             if room and room >= 0 then
-                local anim = userdata_table(shipManager, "mods.lilyinno.ecmsuite").electroAnim
+                local anim = sys_ecm_data.electroAnim
                 if not anim then
                     --local center = shipManager:GetRoomCenter(room)
                     --local center = { x = 0, y = 0 }
@@ -980,7 +1002,7 @@ script.on_render_event(Defines.RenderEvents.SHIP_BREACHES, function() end, funct
                     anim = Hyperspace.Animations:GetAnimation("lily_ecm_electro")
                     anim.tracker:SetLoop(true, 0)
                     anim:Start(true)
-                    userdata_table(shipManager, "mods.lilyinno.ecmsuite").electroAnim = anim
+                    sys_ecm_data.electroAnim = anim
                 end
                 local animprim = anim.primitive
                 animprim = Hyperspace.Resources:CreateImagePrimitiveString(
@@ -993,6 +1015,7 @@ script.on_render_event(Defines.RenderEvents.SHIP_BREACHES, function() end, funct
             end
         end
     end
+    mods.lilyinno.profiler.exit("ecm_render_breach")
 end)
 
 
@@ -1053,8 +1076,10 @@ end
 ---@param systemBox Hyperspace.SystemBox
 ---@param ignoreStatus boolean
 local function lily_ecm_suite_render(systemBox, ignoreStatus)
+    mods.lilyinno.profiler.enter("ecm_render_sysbox")
     if is_lily_ecm_suite(systemBox) then
         local shipManager = Hyperspace.ships.player
+        local sys_ecm_data = userdata_table(shipManager, "mods.lilyinno.ecmsuite")
         local activateButtons = {}
         activateButtons[1] = buttons["offdrones"]
         activateButtons[2] = buttons["defdrones"]
@@ -1080,7 +1105,7 @@ local function lily_ecm_suite_render(systemBox, ignoreStatus)
         ---@type integer
         local maxCharges = get_max_ecm_charges(shipManager)
         ---@type integer
-        local charges = userdata_table(shipManager, "mods.lilyinno.ecmsuite").charges or 0
+        local charges = sys_ecm_data.charges or 0
         local states = mods.lilyinno.ecmsuite.getStateTable(shipManager)
         local neededCharges = 0
 
@@ -1170,7 +1195,7 @@ local function lily_ecm_suite_render(systemBox, ignoreStatus)
         end
 
         local mode = shipManager and
-        (userdata_table(shipManager, "mods.lilyinno.ecmsuite").selectmode or selectmode.none) or selectmode.none
+        (sys_ecm_data.selectmode or selectmode.none) or selectmode.none
         if mode == selectmode.jammer then
             if neededCharges == 0 then
                 neededCharges = chargeCostDefaults["jammer"]
@@ -1280,8 +1305,8 @@ local function lily_ecm_suite_render(systemBox, ignoreStatus)
             ---@diagnostic disable-next-line: param-type-mismatch
             Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_IGNORE, 1, 1)
         end
-
     end
+    mods.lilyinno.profiler.exit("ecm_render_sysbox")
 end
 script.on_render_event(Defines.RenderEvents.SYSTEM_BOX,
     function(systemBox, ignoreStatus)
@@ -1293,6 +1318,7 @@ local playerCursorRestore
 local playerCursorRestoreInvalid
 
 script.on_internal_event(Defines.InternalEvents.ON_TICK, function()
+    mods.lilyinno.profiler.enter("ecm_tick")
     local commandGui = Hyperspace.App.gui
     local shipManager = Hyperspace.ships.player
     local mode = shipManager and (userdata_table(shipManager, "mods.lilyinno.ecmsuite").selectmode or selectmode.none) or selectmode.none
@@ -1327,9 +1353,11 @@ script.on_internal_event(Defines.InternalEvents.ON_TICK, function()
       statesCache[1] = {}
       uecmCache[1] = false
     end
+    mods.lilyinno.profiler.exit("ecm_tick")
 end)
 
 script.on_render_event(Defines.RenderEvents.MOUSE_CONTROL, function()
+    mods.lilyinno.profiler.enter("ecm_render_mouse")
     local commandGui = Hyperspace.App.gui
     local shipManager = Hyperspace.ships.player
     local otherShipManager = Hyperspace.ships.enemy
@@ -1364,6 +1392,7 @@ script.on_render_event(Defines.RenderEvents.MOUSE_CONTROL, function()
             end
         end
     end
+    mods.lilyinno.profiler.exit("ecm_render_mouse")
 end, function() end)
 
 ---Click on a room to select it
@@ -1372,32 +1401,34 @@ end, function() end)
 ---@param mode selectmode
 local function selectRoom(shipManager, roomId, mode)
     local otherShipManager = Hyperspace.ships(1 - shipManager.iShipId)
+    local sys_ecm_data = userdata_table(shipManager, "mods.lilyinno.ecmsuite")
     if (not mode or mode == selectmode.none) or (not otherShipManager) or roomId == -1 or roomId >= otherShipManager.ship.vRoomList:size() then
-        userdata_table(shipManager, "mods.lilyinno.ecmsuite").jammerTargetroom = nil
-        userdata_table(shipManager, "mods.lilyinno.ecmsuite").electroTargetroom = nil
-        userdata_table(shipManager, "mods.lilyinno.ecmsuite").selectmode = selectmode.none
+        sys_ecm_data.jammerTargetroom = nil
+        sys_ecm_data.electroTargetroom = nil
+        sys_ecm_data.selectmode = selectmode.none
     else
         if mode == selectmode.jammer then
-            userdata_table(shipManager, "mods.lilyinno.ecmsuite").jammerTargetroom = roomId
+            sys_ecm_data.jammerTargetroom = roomId
         elseif mode == selectmode.electro then
-            userdata_table(shipManager, "mods.lilyinno.ecmsuite").electroTargetroom = roomId
+            sys_ecm_data.electroTargetroom = roomId
         end
-        userdata_table(shipManager, "mods.lilyinno.ecmsuite").selectmode = selectmode.none
+        sys_ecm_data.selectmode = selectmode.none
     end
-    return userdata_table(shipManager, "mods.lilyinno.ecmsuite").targetroom
+    return sys_ecm_data.targetroom
 end
 
 
 script.on_internal_event(Defines.InternalEvents.JUMP_ARRIVE, function(shipManager)
-    if shipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) then
+    if shipManager:HasSystem(SYS_ECM) then
+        local sys_ecm_data = userdata_table(shipManager, "mods.lilyinno.ecmsuite")
         local lily_ecm_suite_system = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId(
             "lily_ecm_suite"))
 
 
-        if not userdata_table(shipManager, "mods.lilyinno.ecmsuite").charges then
-            userdata_table(shipManager, "mods.lilyinno.ecmsuite").charges = 0
+        if not sys_ecm_data.charges then
+            sys_ecm_data.charges = 0
         end
-        local charges = userdata_table(shipManager, "mods.lilyinno.ecmsuite").charges
+        local charges = sys_ecm_data.charges
 
         local level = lily_ecm_suite_system.healthState.second
         local level2 = lily_ecm_suite_system.healthState.first
@@ -1411,7 +1442,7 @@ script.on_internal_event(Defines.InternalEvents.JUMP_ARRIVE, function(shipManage
         mods.lilyinno.ecmsuite.resetStates(shipManager, true, true, false)
 
         charges = math.floor(math.max(0, maxCharges / 2))
-        userdata_table(shipManager, "mods.lilyinno.ecmsuite").charges = charges
+        sys_ecm_data.charges = charges
 
         rechargeTimer[0] = 0
         rechargeTimer[1] = 0
@@ -1456,18 +1487,19 @@ end)
 
 
 script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
-    if shipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) then
-        local lily_ecm_suite_system = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite"))
-
+    if shipManager:HasSystem(SYS_ECM) then
+        mods.lilyinno.profiler.enter("ecm_ship_loop")
+        local lily_ecm_suite_system = shipManager:GetSystem(SYS_ECM)
+        local sys_ecm_data =  userdata_table(shipManager, "mods.lilyinno.ecmsuite") or {}
 
         --if lily_ecm_suite_system:CompletelyDestroyed() then
         --    rechargeTimer[shipManager.iShipId] = 0
         --end
 
-        if not userdata_table(shipManager, "mods.lilyinno.ecmsuite").charges then
-            userdata_table(shipManager, "mods.lilyinno.ecmsuite").charges = 0
+        if not sys_ecm_data.charges then
+            sys_ecm_data.charges = 0
         end
-        local charges = userdata_table(shipManager, "mods.lilyinno.ecmsuite").charges
+        local charges = sys_ecm_data.charges
         charges = math.floor(charges)
         ---@cast charges integer
 
@@ -1506,7 +1538,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
 
         if mods.lilyinno.checkVarsOK() and not loadComplete[shipManager.iShipId] then
             mods.lilyinno.ecmsuite.loadStates(shipManager)
-            charges = userdata_table(shipManager, "mods.lilyinno.ecmsuite").charges
+            charges = sys_ecm_data.charges
             states = mods.lilyinno.ecmsuite.getStateTable(shipManager)
             loadComplete[shipManager.iShipId] = true
         end
@@ -1554,7 +1586,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
             Hyperspace.Sounds:PlaySoundMix("lily_ecm_suite_recharge", -1, false)
         end
 
-        userdata_table(shipManager, "mods.lilyinno.ecmsuite").charges = charges
+        sys_ecm_data.charges = charges
 
         if charges >= maxCharges then
             mods.lilyinno.ecmsuite.setState(shipManager, "supercharge", math.min(0.01, states["supercharge"]))
@@ -1641,31 +1673,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
                             missileconfirmed = proj.damage.iShieldPiercing > 2 and proj:GetType() == 3
                         end
                         if not missileconfirmed then
-                            local recyclers = Hyperspace.Blueprints:GetBlueprintList("LIST_CHECK_RECYCLER")
-                            for name in vter(recyclers) do
-                                ---@cast name string
-                                if blueprint.name == name then
-                                    missileconfirmed = true
-                                end
-                            end
-                        end
-                        if not missileconfirmed then
-                            local list = Hyperspace.Blueprints:GetBlueprintList("BLUELIST_MISSILES_ALL")
-                            for name in vter(list) do
-                                ---@cast name string
-                                if blueprint.name == name then
-                                    missileconfirmed = true
-                                end
-                            end
-                        end
-                        if not missileconfirmed then
-                            local list = Hyperspace.Blueprints:GetBlueprintList("BLUELIST_MINELAUNCHERS_ALL")
-                            for name in vter(list) do
-                                ---@cast name string
-                                if blueprint.name == name then
-                                    missileconfirmed = true
-                                end
-                            end
+                            missileconfirmed = mods.lilyinno.ecmsuite._missileNames[blueprint.name] == true
                         end
 
                         if missileconfirmed then
@@ -1724,7 +1732,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
                 end
             end
         end
-        --[[local enemyECM = otherShipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite"))
+        --[[local enemyECM = otherShipManager:GetSystem(SYS_ECM)
         local enemyHacking = otherShipManager.hackingSystem
         local enemyMind = otherShipManager.mindSystem
         if enemyHacking then
@@ -1734,7 +1742,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
             print(enemyMind.controlTimer.first, enemyMind.controlTimer.second)
         end--]]
         if states.counter > 0 and otherShipManager then
-            local enemyECM = otherShipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite"))
+            local enemyECM = otherShipManager:GetSystem(SYS_ECM)
             local enemyHacking = otherShipManager.hackingSystem
             local enemyMind = otherShipManager.mindSystem
             --[[if enemyHacking then
@@ -1778,7 +1786,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
             end
         end
         if states.electro > 0 and otherShipManager then
-            local targetroom = userdata_table(shipManager, "mods.lilyinno.ecmsuite").electroTargetroom or -1
+            local targetroom = sys_ecm_data.electroTargetroom or -1
             if targetroom >= 0 then
                 local sys = otherShipManager:GetSystemInRoom(targetroom)
                 if sys and sys.iLockCount > 0 then
@@ -1788,11 +1796,12 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         end
 
 
-        userdata_table(shipManager, "mods.lilyinno.ecmsuite").charges = math.floor(charges)
+        sys_ecm_data.charges = math.floor(charges)
 
         if mods.lilyinno.checkVarsOK() and loadComplete[shipManager.iShipId] then
             mods.lilyinno.ecmsuite.saveStates(shipManager)
         end
+        mods.lilyinno.profiler.exit("ecm_ship_loop")
     else
         statesCache[shipManager.iShipId] = {}
         uecmCache[shipManager.iShipId] = false
@@ -1803,7 +1812,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
 
 
     local otherShipManager = Hyperspace.ships(1 - shipManager.iShipId)
-    if otherShipManager and otherShipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) and mods.lilyinno.ecmsuite.getState(otherShipManager, "jammer") > 0 then
+    if otherShipManager and otherShipManager:HasSystem(SYS_ECM) and mods.lilyinno.ecmsuite.getState(otherShipManager, "jammer") > 0 then
         local targetroom = userdata_table(otherShipManager, "mods.lilyinno.ecmsuite").jammerTargetroom or -1
         local strength = userdata_table(otherShipManager, "mods.lilyinno.ecmsuite").jammerStrength or 1
         local system = shipManager:GetSystemInRoom(targetroom)
@@ -1842,11 +1851,12 @@ end)
 
 
 script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function(shipManager, augment, value)
+    mods.lilyinno.profiler.enter("ecm_aug_val")
     if augment == "SHIELD_RECHARGE" or augment == "AUTO_COOLDOWN" or augment == "ION_ARMOR" then
 
         local otherShipManager = shipManager ~= nil and Hyperspace.ships(1 - shipManager.iShipId) or nil
 
-        if shipManager and shipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) then
+        if shipManager and shipManager:HasSystem(SYS_ECM) then
             if augment == "DEFENSE_SCRAMBLER" and mods.lilyinno.ecmsuite.getState(shipManager, "defdrones") > 0 then
                 value = value + 1
             end
@@ -1860,8 +1870,8 @@ script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function
         end
 
 
-        if otherShipManager and otherShipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) then
-            if augment == "ION_ARMOR" and otherShipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")):Functioning() and (otherShipManager:HasAugmentation("UPG_LILY_ECM_ELECTRO_FIELD") > 0 or otherShipManager:HasAugmentation("EX_LILY_ECM_ELECTRO_FIELD") > 0) then
+        if otherShipManager and otherShipManager:HasSystem(SYS_ECM) then
+            if augment == "ION_ARMOR" and otherShipManager:GetSystem(SYS_ECM):Functioning() and (otherShipManager:HasAugmentation("UPG_LILY_ECM_ELECTRO_FIELD") > 0 or otherShipManager:HasAugmentation("EX_LILY_ECM_ELECTRO_FIELD") > 0) then
                 value = value - 0.5
             end
             if augment == "ION_ARMOR" and uecmCache[1 - shipManager.iShipId] then
@@ -1897,20 +1907,22 @@ script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function
                 end
             end
 
-            if augment == "SHIELD_RECHARGE" and otherShipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")):Functioning() and (otherShipManager:HasAugmentation("UPG_LILY_ECM_JAMMER_FIELD") > 0 or otherShipManager:HasAugmentation("EX_LILY_ECM_JAMMER_FIELD") > 0) then
+            if augment == "SHIELD_RECHARGE" and otherShipManager:GetSystem(SYS_ECM):Functioning() and (otherShipManager:HasAugmentation("UPG_LILY_ECM_JAMMER_FIELD") > 0 or otherShipManager:HasAugmentation("EX_LILY_ECM_JAMMER_FIELD") > 0) then
                 value = value - 0.2
             end
-            if augment == "AUTO_COOLDOWN" and otherShipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")):Functioning() and (otherShipManager:HasAugmentation("UPG_LILY_ECM_JAMMER_FIELD") > 0 or otherShipManager:HasAugmentation("EX_LILY_ECM_JAMMER_FIELD") > 0) then
+            if augment == "AUTO_COOLDOWN" and otherShipManager:GetSystem(SYS_ECM):Functioning() and (otherShipManager:HasAugmentation("UPG_LILY_ECM_JAMMER_FIELD") > 0 or otherShipManager:HasAugmentation("EX_LILY_ECM_JAMMER_FIELD") > 0) then
                 value = value - 0.15
             end
 
         end
     end
+    mods.lilyinno.profiler.exit("ecm_aug_val")
     return Defines.Chain.CONTINUE, value
 end)
 
 ---@diagnostic disable-next-line: undefined-field
 script.on_internal_event(Defines.InternalEvents.CALCULATE_STAT_POST, function(crew, stat, def, amount, value)
+    mods.lilyinno.profiler.enter("ecm_calc_stat")
     ---@cast crew Hyperspace.CrewMember
     ---@cast stat Hyperspace.CrewStat
     if crew:IsDrone() and crew.iShipId ~= crew.currentShipId and mods.lilyinno.checkStartOK() and ((statesCache[crew.currentShipId] and statesCache[crew.currentShipId].offdrones and statesCache[crew.currentShipId].offdrones > 0) or uecmCache[crew.currentShipId]) then
@@ -1930,6 +1942,7 @@ script.on_internal_event(Defines.InternalEvents.CALCULATE_STAT_POST, function(cr
             value = true
         end
     end
+    mods.lilyinno.profiler.exit("ecm_calc_stat")
     return Defines.Chain.CONTINUE, amount, value
 end)
 
@@ -1938,14 +1951,14 @@ script.on_internal_event(Defines.InternalEvents.PROJECTILE_FIRE, function(projec
         local shipManager = Hyperspace.ships(projectile.ownerId)
         local otherShipManager = Hyperspace.ships(1 - projectile.ownerId)
         if shipManager and otherShipManager then
-            if otherShipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) and otherShipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")):Functioning() and (otherShipManager:HasAugmentation("UPG_LILY_ECM_JAMMER_FIELD") > 0 or otherShipManager:HasAugmentation("EX_LILY_ECM_JAMMER_FIELD") > 0) then
+            if otherShipManager:HasSystem(SYS_ECM) and otherShipManager:GetSystem(SYS_ECM):Functioning() and (otherShipManager:HasAugmentation("UPG_LILY_ECM_JAMMER_FIELD") > 0 or otherShipManager:HasAugmentation("EX_LILY_ECM_JAMMER_FIELD") > 0) then
                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod - 10
             end
-            if otherShipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) and (uecmCache[1 - shipManager.iShipId]) then
+            if otherShipManager:HasSystem(SYS_ECM) and (uecmCache[1 - shipManager.iShipId]) then
                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod - 15
             end
 
-            if otherShipManager and otherShipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) then
+            if otherShipManager and otherShipManager:HasSystem(SYS_ECM) then
                 if mods.lilyinno.ecmsuite.getState(otherShipManager, "jammer") > 0 then
                     local targetroom = userdata_table(otherShipManager, "mods.lilyinno.ecmsuite").jammerTargetroom or -1
                     local strength = userdata_table(otherShipManager, "mods.lilyinno.ecmsuite").jammerStrength or 1
@@ -1970,14 +1983,14 @@ script.on_internal_event(Defines.InternalEvents.DRONE_FIRE, function(projectile,
         local shipManager = Hyperspace.ships(projectile.ownerId)
         local otherShipManager = Hyperspace.ships(1 - projectile.ownerId)
         if shipManager and otherShipManager then
-            if otherShipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) and otherShipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")):Functioning() and (otherShipManager:HasAugmentation("UPG_LILY_ECM_JAMMER_FIELD") > 0 or otherShipManager:HasAugmentation("EX_LILY_ECM_JAMMER_FIELD") > 0) then
+            if otherShipManager:HasSystem(SYS_ECM) and otherShipManager:GetSystem(SYS_ECM):Functioning() and (otherShipManager:HasAugmentation("UPG_LILY_ECM_JAMMER_FIELD") > 0 or otherShipManager:HasAugmentation("EX_LILY_ECM_JAMMER_FIELD") > 0) then
                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod - 10
             end
-            if otherShipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) and (uecmCache[1 - shipManager.iShipId]) then
+            if otherShipManager:HasSystem(SYS_ECM) and (uecmCache[1 - shipManager.iShipId]) then
                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod - 15
             end
 
-            if otherShipManager and otherShipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) then
+            if otherShipManager and otherShipManager:HasSystem(SYS_ECM) then
                 if mods.lilyinno.ecmsuite.getState(otherShipManager, "jammer") > 0 then
                     local targetroom = userdata_table(otherShipManager, "mods.lilyinno.ecmsuite").jammerTargetroom or -1
                     local strength = userdata_table(otherShipManager, "mods.lilyinno.ecmsuite").jammerStrength or 1
@@ -1999,13 +2012,13 @@ end, 64)
 script.on_internal_event(Defines.InternalEvents.PROJECTILE_INITIALIZE, function(projectile)
     local destination = projectile.destinationSpace
     local ship = Hyperspace.ships(destination)
-    if ship and (ship:HasAugmentation("AUG_LILY_ULTRA_ECM") > 0 or (ship:HasSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")) and ship:GetSystem(Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")):Functioning() and (ship:HasAugmentation("UPG_LILY_ECM_ASB_SCRAMBLER") > 0 or ship:HasAugmentation("EX_LILY_ECM_ASB_SCRAMBLER") > 0))) and projectile:GetType() == 6 and projectile.destinationSpace == ship.iShipId then
+    if ship and (ship:HasAugmentation("AUG_LILY_ULTRA_ECM") > 0 or (ship:HasSystem(SYS_ECM) and ship:GetSystem(SYS_ECM):Functioning() and (ship:HasAugmentation("UPG_LILY_ECM_ASB_SCRAMBLER") > 0 or ship:HasAugmentation("EX_LILY_ECM_ASB_SCRAMBLER") > 0))) and projectile:GetType() == 6 and projectile.destinationSpace == ship.iShipId then
         projectile.target = Hyperspace.Pointf(-400, projectile.target.y)
         projectile:ComputeHeading()
     end
 end)
 
-mods.multiverse.systemIcons[Hyperspace.ShipSystem.NameToSystemId("lily_ecm_suite")] = mods.multiverse
+mods.multiverse.systemIcons[SYS_ECM] = mods.multiverse
     .register_system_icon("lily_ecm_suite")
 
 
