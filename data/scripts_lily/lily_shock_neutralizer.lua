@@ -482,7 +482,11 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
             end
         end
         if mods.lilyinno.checkVarsOK() and loadComplete[shipManager.iShipId] then
-            Hyperspace.playerVariables["mods_lilyinno_shockneutralizer_" .. (shipManager.iShipId > 0.5 and "1" or "0")] = targetroom + 1 or 0
+            if targetroom then
+                Hyperspace.playerVariables["mods_lilyinno_shockneutralizer_" .. (shipManager.iShipId > 0.5 and "1" or "0")] = targetroom + 1
+            else
+                Hyperspace.playerVariables["mods_lilyinno_shockneutralizer_" .. (shipManager.iShipId > 0.5 and "1" or "0")] = 0
+            end
         end
 
         if shipManager.iShipId == 1 then

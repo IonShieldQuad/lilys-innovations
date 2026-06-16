@@ -199,7 +199,7 @@ end
 
 local function get_activate_text(infusionName)
     return Hyperspace.Text:GetText("tooltip_lily_infusion_bay_activate_" .. infusionName)
-    
+
 end
 
 local function get_effect_text(infusionName)
@@ -230,7 +230,7 @@ local function lily_infusion_bay_construct_system_box(systemBox)
         activateButtonReconstitution.hitbox.w = 20
         activateButtonReconstitution.hitbox.h = 19
         systemBox.table.activateButtonReconstitution = activateButtonReconstitution
-        
+
         local activateButtonCombatstimulant = Hyperspace.Button()
         activateButtonCombatstimulant:OnInit("systemUI/button_infusion_combatstimulant",
             Hyperspace.Point(lily_infusion_bayButtonOffset_x + lily_infusion_bayButtonOffset_x_2 * 1,
@@ -346,7 +346,7 @@ local function lily_infusion_bay_construct_system_box(systemBox)
         buttonOffsets["phoenix"] = Hyperspace.Point(
             lily_infusion_bayButtonOffset_x + lily_infusion_bayButtonOffset_x_2 * 3,
             lily_infusion_bayButtonOffset_y + lily_infusion_bayButtonOffset_y_2 * 3)
-        
+
         tooltips["reconstitution"] = "Grants 0.85x combat damage resistance, 1.5hp/s health regeneration, 0.5x movement speed for the duration. 45 HP/% heal, 14 second sickness."
         tooltips["combatstimulant"] = "Grants 1.5x combat damage, door damage and movement speed, which diminishes over the course of the effect (1.25x after 5 seconds, 1.1x after 10 seconds). 15 HP/% heal, 21 second sickness."
         tooltips["gaseous"] = "Grants Suffocation/fire/mind control immunity, same-ship teleporation, but combat damage is reduced to 0.5x. 30 HP/% heal, 7 second sickness."
@@ -382,7 +382,7 @@ local function lily_infusion_bay_click(systemBox, shift)
             local crewControl = Hyperspace.App.gui.crewControl
 
             local crewFilter = Hyperspace.App.gui.crewControl.selectedCrew:size() > 0
-            
+
             --[[for cmem in vter(crewControl.selectedCrew) do
                 ---@type Hyperspace.CrewMember
                 cmem = cmem
@@ -472,7 +472,7 @@ script.on_init(function()
         lily_infusion_bayBaseOffset_x, lily_infusion_bayBaseOffset_y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
     syringes["taken"] = Hyperspace.Resources:CreateImagePrimitiveString("systemUI/infusion_taken.png",
         lily_infusion_bayBaseOffset_x, lily_infusion_bayBaseOffset_y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    
+
     for i = 0, 1, 1 do
         loadComplete[i] = false
         --print("Loaded:", "mods_lilyinno_infusionbay_" .. i,
@@ -485,10 +485,10 @@ end)
 ---@return string
 local function get_fourth_button_name(shipManager)
     local name = "locked"
-    
+
     if shipManager and Hyperspace.playerVariables then
         local var = Hyperspace.playerVariables.lily_infusion_bay_fourthtype_select
-        
+
         if var and var == 1 then
             name = "overloaded"
         elseif var and var == 2 then
@@ -500,7 +500,7 @@ local function get_fourth_button_name(shipManager)
         elseif var and var == 5 then
             name = "phoenix"
         end
-        
+
     end
 
     return name
@@ -583,7 +583,7 @@ local function lily_infusion_bay_render(systemBox, ignoreStatus)
             button = button
             button.bActive = lily_infusion_bay_ready(lily_infusion_bay_system) and
                 (userdata_table(shipManager, "mods.lilyinno.infusionbay").dormantInfusions and userdata_table(shipManager, "mods.lilyinno.infusionbay").dormantInfusions > 0)
-        
+
 
 
             if button.bHover then
@@ -808,7 +808,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
             rechargeTimer[shipManager.iShipId] = math.max(0,
             math.min(1, rechargeTimer[shipManager.iShipId] + multiplier * Hyperspace.FPS.SpeedFactor / 16))
             if rechargeTimer[shipManager.iShipId] >= 1 then
-                
+
                 storedInfusions = storedInfusions + 1
                 userdata_table(shipManager, "mods.lilyinno.infusionbay").storedInfusions = storedInfusions
                 rechargeTimer[shipManager.iShipId] = 0
@@ -953,7 +953,7 @@ script.on_internal_event(Defines.InternalEvents.CREW_LOOP, function(crew)
             end
         end
 
-        
+
 
         if shipManager:HasAugmentation("UPG_LILY_SICKNESS_RECOVERY") > 0 or shipManager:HasAugmentation("EX_LILY_SICKNESS_RECOVERY") > 0 then
             if userdata_table(crew, "mods.lilyinno.infusionbay").infusionType then
@@ -991,9 +991,9 @@ script.on_internal_event(Defines.InternalEvents.CREW_LOOP, function(crew)
             animationLoop:Update()
         end
 
-        if crew:IsCrew() and (not crew.bOutOfGame) and crew.iRoomId == lily_infusion_bay_system.roomId and 
+        if crew:IsCrew() and (not crew.bOutOfGame) and crew.iRoomId == lily_infusion_bay_system.roomId and
             crew.currentShipId == crew.iShipId and
-            (shipManager.ship:GetSelectedRoomId(crew:GetFinalGoal().x, crew:GetFinalGoal().y, true) < 0 or 
+            (shipManager.ship:GetSelectedRoomId(crew:GetFinalGoal().x, crew:GetFinalGoal().y, true) < 0 or
             shipManager.ship:GetSelectedRoomId(crew:GetFinalGoal().x, crew:GetFinalGoal().y, true) == lily_infusion_bay_system.roomId) and
             (not userdata_table(crew, "mods.lilyinno.infusionbay").hasDormantInfusion) and
             (not userdata_table(crew, "mods.lilyinno.infusionbay").infusionType) then
@@ -1301,7 +1301,7 @@ script.on_internal_event(Defines.InternalEvents.CALCULATE_STAT_POST, function(cr
 
 
 
-    
+
     return Defines.Chain.CONTINUE, amount, value
 end)
 
@@ -1387,18 +1387,18 @@ local function activateOverloaded(crew)
     anim.position = Hyperspace.Pointf(crew.x - anim.info.frameWidth / 2, crew.y - anim.info.frameHeight / 2)
     anim:Start(false)
     table.insert(extraAnimations, {anim = anim, id = crew.currentShipId})
-    
+
 end
 functions["overloaded"] = activateOverloaded
 
-local chaoticlist = { 
-    "chaoticreconstitution", 
-    "chaoticcombatstimulant", 
-    "chaoticgaseous", 
-    "chaoticoverloaded", 
-    "chaoticfireborne", 
-    "chaoticexplosive", 
-    "chaoticphoenix", 
+local chaoticlist = {
+    "chaoticreconstitution",
+    "chaoticcombatstimulant",
+    "chaoticgaseous",
+    "chaoticoverloaded",
+    "chaoticfireborne",
+    "chaoticexplosive",
+    "chaoticphoenix",
     "chaoticreconstitution",
     "chaoticcombatstimulant",
     "chaoticgaseous",
@@ -1415,7 +1415,7 @@ local function activateChaotic(crew)
     local currentShipManager = Hyperspace.ships(crew.currentShipId)
     local buff = chaoticlist[math.random(#chaoticlist)]
 
-    if buff == "chaoticoverloaded" then 
+    if buff == "chaoticoverloaded" then
         applySickness(crew, 1)
         local onEnemyShip = crew.iShipId ~= crew.currentShipId
         local room = crew.iRoomId
@@ -1434,7 +1434,7 @@ local function activateChaotic(crew)
             local sys = currentShipManager:GetSystemInRoom(crew.iRoomId)
             if sys then
                 for i = 1, 2, 1 do
-                    
+
                     if sys:GetEffectivePower() < sys.originalPower then
                         sys:ForceIncreasePower(1)
                     end
@@ -1497,7 +1497,7 @@ local function activateChaotic(crew)
         siren2.extend.deathTimer:Start(60)
         Hyperspace.Sounds:PlaySoundMix("hc_spawn_1", -1, false)
     else
-        
+
         setInfusionData(crew, buff, 1, "lily_" .. buff .. "_buff")
     end
 

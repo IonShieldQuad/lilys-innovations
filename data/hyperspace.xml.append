@@ -1339,7 +1339,7 @@
 				<boostType>MULT</boostType>
 				<shipTarget>ORIGINAL_SHIP</shipTarget>
 				<crewTarget>ALLIES</crewTarget>
-				<droneTarget>ALLIES</droneTarget>
+				<droneTarget>ALL</droneTarget>
 				<amount>0.5</amount>
 				<priority>0</priority>
 				<systemRoomTarget>ALL</systemRoomTarget>
