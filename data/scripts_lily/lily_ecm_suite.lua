@@ -126,9 +126,6 @@ statesCache[0] = {}
 ---@type table<abilities, number>
 statesCache[1] = {}
 
-local uecmCache = {}
-uecmCache[0] = false
-uecmCache[1] = false
 
 
 --Handles tooltips and mousever descriptions per level
@@ -200,7 +197,7 @@ local function get_max_ecm_charges(shipManager)
 
     if not system:Functioning() == 0 then return 0 end
 
-    return math.floor(math.max(0, math.min(8, system.healthState.first + 2 + (shipManager:HasAugmentation("UPG_LILY_ECM_CAPACITY") + shipManager:HasAugmentation("EX_LILY_ECM_CAPACITY")))))
+    return math.floor(math.max(0, math.min(8, system.healthState.first + 2 + (mods.lilyinno.hasAug(shipManager, "UPG_LILY_ECM_CAPACITY") + mods.lilyinno.hasAug(shipManager, "EX_LILY_ECM_CAPACITY")))))
 
 end
 
@@ -369,7 +366,7 @@ mods.lilyinno.ecmsuite.resetStates = function(shipManager, resetCooldowns, reset
             if states[name] > 0 or resetCooldowns then
                 if forceCooldown and not resetCooldowns and states[name] > 0 then
                     if _ == abilities.offdrones or _ == abilities.defdrones then
-                        if (shipManager:HasAugmentation("UPG_LILY_ECM_ANTIDRONE") + shipManager:HasAugmentation("EX_LILY_ECM_ANTIDRONE") > 0) then
+                        if (mods.lilyinno.hasAug(shipManager, "UPG_LILY_ECM_ANTIDRONE") + mods.lilyinno.hasAug(shipManager, "EX_LILY_ECM_ANTIDRONE") > 0) then
                             mods.lilyinno.ecmsuite.setState(shipManager, name, 0)
                         else
                             mods.lilyinno.ecmsuite.setState(shipManager, name, -cooldownTimeDefaults[name])
@@ -393,7 +390,7 @@ mods.lilyinno.ecmsuite.update = function(shipManager)
         local state = mods.lilyinno.ecmsuite.getState(shipManager, name)
         if state > 0 then
             if state - dt <= 0 then
-                if (name =="offdrones" or name == "defdrones") and (shipManager:HasAugmentation("UPG_LILY_ECM_ANTIDRONE") + shipManager:HasAugmentation("UPG_LILY_ECM_ANTIDRONE") > 0) then
+                if (name =="offdrones" or name == "defdrones") and (mods.lilyinno.hasAug(shipManager, "UPG_LILY_ECM_ANTIDRONE") + mods.lilyinno.hasAug(shipManager, "UPG_LILY_ECM_ANTIDRONE") > 0) then
                     mods.lilyinno.ecmsuite.setState(shipManager, name, 0)
                 else
                     mods.lilyinno.ecmsuite.setState(shipManager, name, -cooldownTimeDefaults[name] - (state - dt))
@@ -950,7 +947,7 @@ script.on_render_event(Defines.RenderEvents.SHIP_BREACHES, function() end, funct
     local shipManager = Hyperspace.ships(ship.iShipId)
     local otherShipManager = Hyperspace.ships(1 - ship.iShipId)
 
-    if shipManager and otherShipManager and otherShipManager:HasSystem(SYS_ECM) then
+    if shipManager and otherShipManager and mods.lilyinno.hasSystem(otherShipManager, SYS_ECM) then
         local states = statesCache[otherShipManager.iShipId]
         local sys_ecm_data = userdata_table(shipManager, "mods.lilyinno.ecmsuite")
         if states["jammer"] > 0 then
@@ -1088,7 +1085,7 @@ local function lily_ecm_suite_render(systemBox, ignoreStatus)
         activateButtons[5] = buttons["jammer"]
         activateButtons[6] = buttons["electro"]
         local superchargeUnlocked = false
-        if shipManager and (shipManager:HasAugmentation("UPG_LILY_ECM_SUPERCHARGE") > 0 or shipManager:HasAugmentation("EX_LILY_ECM_SUPERCHARGE") > 0) then
+        if shipManager and (mods.lilyinno.hasAug(shipManager, "UPG_LILY_ECM_SUPERCHARGE") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_ECM_SUPERCHARGE") > 0) then
             activateButtons[7] = buttons["supercharge"]
             superchargeUnlocked = true
         else
@@ -1110,11 +1107,11 @@ local function lily_ecm_suite_render(systemBox, ignoreStatus)
         local neededCharges = 0
 
         --[[
-        if (shipManager:HasAugmentation("EX_DEFENSE_SCRAMBLER") > 0 or shipManager:HasAugmentation("UPG_TECH_SCRAMBLER") > 0) and states.defdrones <= 0 then
+        if (mods.lilyinno.hasAug(shipManager, "EX_DEFENSE_SCRAMBLER") > 0 or mods.lilyinno.hasAug(shipManager, "UPG_TECH_SCRAMBLER") > 0) and states.defdrones <= 0 then
             states.defdrones = activationTimeDefaults.defdrones
         end
         --]]
-        if uecmCache[shipManager.iShipId] then
+        if mods.lilyinno.hasAug(shipManager, "AUG_LILY_ULTRA_ECM") > 0 then
             states.offdrones = activationTimeDefaults.offdrones
             states.defdrones = activationTimeDefaults.defdrones
         end
@@ -1347,11 +1344,9 @@ script.on_internal_event(Defines.InternalEvents.ON_TICK, function()
     local otherShipManager = Hyperspace.ships.enemy
     if not shipManager then
         statesCache[0] = {}
-        uecmCache[0] = false
     end
     if not otherShipManager then
       statesCache[1] = {}
-      uecmCache[1] = false
     end
     mods.lilyinno.profiler.exit("ecm_tick")
 end)
@@ -1419,7 +1414,7 @@ end
 
 
 script.on_internal_event(Defines.InternalEvents.JUMP_ARRIVE, function(shipManager)
-    if shipManager:HasSystem(SYS_ECM) then
+    if mods.lilyinno.hasSystem(shipManager, SYS_ECM) then
         local sys_ecm_data = userdata_table(shipManager, "mods.lilyinno.ecmsuite")
         local lily_ecm_suite_system = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId(
             "lily_ecm_suite"))
@@ -1487,7 +1482,7 @@ end)
 
 
 script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
-    if shipManager:HasSystem(SYS_ECM) then
+    if mods.lilyinno.hasSystem(shipManager, SYS_ECM) then
         mods.lilyinno.profiler.enter("ecm_ship_loop")
         local lily_ecm_suite_system = shipManager:GetSystem(SYS_ECM)
         local sys_ecm_data =  userdata_table(shipManager, "mods.lilyinno.ecmsuite") or {}
@@ -1505,7 +1500,6 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
 
         local states = mods.lilyinno.ecmsuite.getStateTable(shipManager)
         statesCache[shipManager.iShipId] = states
-        uecmCache[shipManager.iShipId] = shipManager:HasAugmentation("AUG_LILY_ULTRA_ECM") > 0
 
         lily_ecm_suite_system.bBoostable = false
         local level = lily_ecm_suite_system.healthState.second
@@ -1520,10 +1514,10 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
             Hyperspace.playerVariables.lily_ecm_suite = level
         end
 
-        if shipManager:HasAugmentation("UPG_LILY_ECM_JAMMER_FIELD") > 0 or shipManager:HasAugmentation("EX_LILY_ECM_JAMMER_FIELD") > 0 then
+        if mods.lilyinno.hasAug(shipManager, "UPG_LILY_ECM_JAMMER_FIELD") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_ECM_JAMMER_FIELD") > 0 then
             multiplier = multiplier * 0.75
         end
-        if uecmCache[shipManager.iShipId] then
+        if mods.lilyinno.hasAug(shipManager, "AUG_LILY_ULTRA_ECM") > 0 then
             multiplier = multiplier * 1.25
         end
 
@@ -1607,7 +1601,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         end
 
 
-        if states.offdrones > 0 or uecmCache[shipManager.iShipId] then
+        if states.offdrones > 0 or mods.lilyinno.hasAug(shipManager, "AUG_LILY_ULTRA_ECM") > 0 then
             local spaceManager = Hyperspace.App.world.space
             for drone in vter(spaceManager.drones) do
                 ---@cast drone Hyperspace.SpaceDrone
@@ -1627,8 +1621,8 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
                 end
             end
         end
-        if states.defdrones > 0 or uecmCache[shipManager.iShipId] then
-            if shipManager:HasAugmentation("LILY_ECM_TMP_SCRAMBLER") + shipManager:HasAugmentation("HIDDEN LILY_ECM_TMP_SCRAMBLER") < 1 then
+        if states.defdrones > 0 or mods.lilyinno.hasAug(shipManager, "AUG_LILY_ULTRA_ECM") > 0 then
+            if mods.lilyinno.hasAug(shipManager, "LILY_ECM_TMP_SCRAMBLER") + mods.lilyinno.hasAug(shipManager, "HIDDEN LILY_ECM_TMP_SCRAMBLER") < 1 then
                 shipManager:AddAugmentation("HIDDEN LILY_ECM_TMP_SCRAMBLER")
             end
 
@@ -1653,7 +1647,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
                 end
             end
         else
-            if shipManager:HasAugmentation("LILY_ECM_TMP_SCRAMBLER") + shipManager:HasAugmentation("HIDDEN LILY_ECM_TMP_SCRAMBLER") > 0 then
+            if mods.lilyinno.hasAug(shipManager, "LILY_ECM_TMP_SCRAMBLER") + mods.lilyinno.hasAug(shipManager, "HIDDEN LILY_ECM_TMP_SCRAMBLER") > 0 then
                 shipManager:RemoveAugmentation("HIDDEN LILY_ECM_TMP_SCRAMBLER")
                 shipManager:RemoveAugmentation("LILY_ECM_TMP_SCRAMBLER")
             end
@@ -1678,7 +1672,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
 
                         if missileconfirmed then
                             --print("Missile!")
-                            if shipManager:HasAugmentation("UPG_LILY_ECM_RETARGET") > 0 or shipManager:HasAugmentation("EX_LILY_ECM_RETARGET") > 0 then
+                            if mods.lilyinno.hasAug(shipManager, "UPG_LILY_ECM_RETARGET") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_ECM_RETARGET") > 0 then
                                 local returnShip = otherShipManager
                                 local pType = blueprint.typeName
                                 if returnShip and not (proj.death_animation and proj.death_animation.tracker.running) then
@@ -1702,7 +1696,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
                                             proj.ownerId,
                                             proj.heading)
                                     end
-                                    if proj:GetType() == 6 and ((shipManager.ship:GetSelectedRoomId(proj.target.x, proj.target.y, true) > -1) or shipManager:HasAugmentation("UPG_LILY_ECM_ASB_SCRAMBLER") > 0 or shipManager:HasAugmentation("EX_LILY_ECM_ASB_SCRAMBLER") > 0 or uecmCache[shipManager.iShipId]) then
+                                    if proj:GetType() == 6 and ((shipManager.ship:GetSelectedRoomId(proj.target.x, proj.target.y, true) > -1) or mods.lilyinno.hasAug(shipManager, "UPG_LILY_ECM_ASB_SCRAMBLER") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_ECM_ASB_SCRAMBLER") > 0 or mods.lilyinno.hasAug(shipManager, "AUG_LILY_ULTRA_ECM") > 0) then
                                         local missile = spaceManager:CreatePDSFire(
                                             blueprint,
                                             Hyperspace.Point(math.floor(proj.position.x), math.floor(proj.position.y)),
@@ -1804,7 +1798,6 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         mods.lilyinno.profiler.exit("ecm_ship_loop")
     else
         statesCache[shipManager.iShipId] = {}
-        uecmCache[shipManager.iShipId] = false
         if shipManager.iShipId == 0 then
             Hyperspace.playerVariables.lily_ecm_suite = 0
         end
@@ -1812,7 +1805,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
 
 
     local otherShipManager = Hyperspace.ships(1 - shipManager.iShipId)
-    if otherShipManager and otherShipManager:HasSystem(SYS_ECM) and mods.lilyinno.ecmsuite.getState(otherShipManager, "jammer") > 0 then
+    if otherShipManager and mods.lilyinno.hasSystem(otherShipManager, SYS_ECM) and mods.lilyinno.ecmsuite.getState(otherShipManager, "jammer") > 0 then
         local targetroom = userdata_table(otherShipManager, "mods.lilyinno.ecmsuite").jammerTargetroom or -1
         local strength = userdata_table(otherShipManager, "mods.lilyinno.ecmsuite").jammerStrength or 1
         local system = shipManager:GetSystemInRoom(targetroom)
@@ -1856,25 +1849,25 @@ script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function
 
         local otherShipManager = shipManager ~= nil and Hyperspace.ships(1 - shipManager.iShipId) or nil
 
-        if shipManager and shipManager:HasSystem(SYS_ECM) then
+        if shipManager and mods.lilyinno.hasSystem(shipManager, SYS_ECM) then
             if augment == "DEFENSE_SCRAMBLER" and mods.lilyinno.ecmsuite.getState(shipManager, "defdrones") > 0 then
                 value = value + 1
             end
         end
 
-        if augment == "SHIELD_RECHARGE" and otherShipManager and otherShipManager:HasAugmentation("BOON_LILY_ECM_SUITE") > 0 then
+        if augment == "SHIELD_RECHARGE" and otherShipManager and mods.lilyinno.hasAug(otherShipManager, "BOON_LILY_ECM_SUITE") > 0 then
             value = value - 0.2
         end
-        if augment == "AUTO_COOLDOWN" and otherShipManager and otherShipManager:HasAugmentation("BOON_LILY_ECM_SUITE") > 0 then
+        if augment == "AUTO_COOLDOWN" and otherShipManager and mods.lilyinno.hasAug(otherShipManager, "BOON_LILY_ECM_SUITE") > 0 then
             value = value - 0.1
         end
 
 
-        if otherShipManager and otherShipManager:HasSystem(SYS_ECM) then
-            if augment == "ION_ARMOR" and otherShipManager:GetSystem(SYS_ECM):Functioning() and (otherShipManager:HasAugmentation("UPG_LILY_ECM_ELECTRO_FIELD") > 0 or otherShipManager:HasAugmentation("EX_LILY_ECM_ELECTRO_FIELD") > 0) then
+        if otherShipManager and mods.lilyinno.hasSystem(otherShipManager, SYS_ECM) then
+            if augment == "ION_ARMOR" and otherShipManager:GetSystem(SYS_ECM):Functioning() and (mods.lilyinno.hasAug(otherShipManager, "UPG_LILY_ECM_ELECTRO_FIELD") > 0 or mods.lilyinno.hasAug(otherShipManager, "EX_LILY_ECM_ELECTRO_FIELD") > 0) then
                 value = value - 0.5
             end
-            if augment == "ION_ARMOR" and uecmCache[1 - shipManager.iShipId] then
+            if augment == "ION_ARMOR" and mods.lilyinno.hasAug(Hyperspace.ships(1 - shipManager.iShipId), "AUG_LILY_ULTRA_ECM") > 0 then
                 value = value - 0.5
             end
 
@@ -1907,10 +1900,10 @@ script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function
                 end
             end
 
-            if augment == "SHIELD_RECHARGE" and otherShipManager:GetSystem(SYS_ECM):Functioning() and (otherShipManager:HasAugmentation("UPG_LILY_ECM_JAMMER_FIELD") > 0 or otherShipManager:HasAugmentation("EX_LILY_ECM_JAMMER_FIELD") > 0) then
+            if augment == "SHIELD_RECHARGE" and otherShipManager:GetSystem(SYS_ECM):Functioning() and (mods.lilyinno.hasAug(otherShipManager, "UPG_LILY_ECM_JAMMER_FIELD") > 0 or mods.lilyinno.hasAug(otherShipManager, "EX_LILY_ECM_JAMMER_FIELD") > 0) then
                 value = value - 0.2
             end
-            if augment == "AUTO_COOLDOWN" and otherShipManager:GetSystem(SYS_ECM):Functioning() and (otherShipManager:HasAugmentation("UPG_LILY_ECM_JAMMER_FIELD") > 0 or otherShipManager:HasAugmentation("EX_LILY_ECM_JAMMER_FIELD") > 0) then
+            if augment == "AUTO_COOLDOWN" and otherShipManager:GetSystem(SYS_ECM):Functioning() and (mods.lilyinno.hasAug(otherShipManager, "UPG_LILY_ECM_JAMMER_FIELD") > 0 or mods.lilyinno.hasAug(otherShipManager, "EX_LILY_ECM_JAMMER_FIELD") > 0) then
                 value = value - 0.15
             end
 
@@ -1925,7 +1918,7 @@ script.on_internal_event(Defines.InternalEvents.CALCULATE_STAT_POST, function(cr
     mods.lilyinno.profiler.enter("ecm_calc_stat")
     ---@cast crew Hyperspace.CrewMember
     ---@cast stat Hyperspace.CrewStat
-    if crew:IsDrone() and crew.iShipId ~= crew.currentShipId and mods.lilyinno.checkStartOK() and ((statesCache[crew.currentShipId] and statesCache[crew.currentShipId].offdrones and statesCache[crew.currentShipId].offdrones > 0) or uecmCache[crew.currentShipId]) then
+    if crew:IsDrone() and crew.iShipId ~= crew.currentShipId and mods.lilyinno.checkStartOK() and ((statesCache[crew.currentShipId] and statesCache[crew.currentShipId].offdrones and statesCache[crew.currentShipId].offdrones > 0) or mods.lilyinno.hasAug(Hyperspace.ships(crew.currentShipId), "AUG_LILY_ULTRA_ECM") > 0) then
         if stat == Hyperspace.CrewStat.NO_AI then
             value = true
         elseif stat == Hyperspace.CrewStat.CONTROLLABLE then
@@ -1951,14 +1944,14 @@ script.on_internal_event(Defines.InternalEvents.PROJECTILE_FIRE, function(projec
         local shipManager = Hyperspace.ships(projectile.ownerId)
         local otherShipManager = Hyperspace.ships(1 - projectile.ownerId)
         if shipManager and otherShipManager then
-            if otherShipManager:HasSystem(SYS_ECM) and otherShipManager:GetSystem(SYS_ECM):Functioning() and (otherShipManager:HasAugmentation("UPG_LILY_ECM_JAMMER_FIELD") > 0 or otherShipManager:HasAugmentation("EX_LILY_ECM_JAMMER_FIELD") > 0) then
+            if mods.lilyinno.hasSystem(otherShipManager, SYS_ECM) and otherShipManager:GetSystem(SYS_ECM):Functioning() and (mods.lilyinno.hasAug(otherShipManager, "UPG_LILY_ECM_JAMMER_FIELD") > 0 or mods.lilyinno.hasAug(otherShipManager, "EX_LILY_ECM_JAMMER_FIELD") > 0) then
                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod - 10
             end
-            if otherShipManager:HasSystem(SYS_ECM) and (uecmCache[1 - shipManager.iShipId]) then
+            if mods.lilyinno.hasSystem(otherShipManager, SYS_ECM) and (mods.lilyinno.hasAug(Hyperspace.ships(1 - shipManager.iShipId), "AUG_LILY_ULTRA_ECM") > 0) then
                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod - 15
             end
 
-            if otherShipManager and otherShipManager:HasSystem(SYS_ECM) then
+            if otherShipManager and mods.lilyinno.hasSystem(otherShipManager, SYS_ECM) then
                 if mods.lilyinno.ecmsuite.getState(otherShipManager, "jammer") > 0 then
                     local targetroom = userdata_table(otherShipManager, "mods.lilyinno.ecmsuite").jammerTargetroom or -1
                     local strength = userdata_table(otherShipManager, "mods.lilyinno.ecmsuite").jammerStrength or 1
@@ -1983,14 +1976,14 @@ script.on_internal_event(Defines.InternalEvents.DRONE_FIRE, function(projectile,
         local shipManager = Hyperspace.ships(projectile.ownerId)
         local otherShipManager = Hyperspace.ships(1 - projectile.ownerId)
         if shipManager and otherShipManager then
-            if otherShipManager:HasSystem(SYS_ECM) and otherShipManager:GetSystem(SYS_ECM):Functioning() and (otherShipManager:HasAugmentation("UPG_LILY_ECM_JAMMER_FIELD") > 0 or otherShipManager:HasAugmentation("EX_LILY_ECM_JAMMER_FIELD") > 0) then
+            if mods.lilyinno.hasSystem(otherShipManager, SYS_ECM) and otherShipManager:GetSystem(SYS_ECM):Functioning() and (mods.lilyinno.hasAug(otherShipManager, "UPG_LILY_ECM_JAMMER_FIELD") > 0 or mods.lilyinno.hasAug(otherShipManager, "EX_LILY_ECM_JAMMER_FIELD") > 0) then
                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod - 10
             end
-            if otherShipManager:HasSystem(SYS_ECM) and (uecmCache[1 - shipManager.iShipId]) then
+            if mods.lilyinno.hasSystem(otherShipManager, SYS_ECM) and (mods.lilyinno.hasAug(Hyperspace.ships(1 - shipManager.iShipId), "AUG_LILY_ULTRA_ECM") > 0) then
                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod - 15
             end
 
-            if otherShipManager and otherShipManager:HasSystem(SYS_ECM) then
+            if otherShipManager and mods.lilyinno.hasSystem(otherShipManager, SYS_ECM) then
                 if mods.lilyinno.ecmsuite.getState(otherShipManager, "jammer") > 0 then
                     local targetroom = userdata_table(otherShipManager, "mods.lilyinno.ecmsuite").jammerTargetroom or -1
                     local strength = userdata_table(otherShipManager, "mods.lilyinno.ecmsuite").jammerStrength or 1
@@ -2012,7 +2005,7 @@ end, 64)
 script.on_internal_event(Defines.InternalEvents.PROJECTILE_INITIALIZE, function(projectile)
     local destination = projectile.destinationSpace
     local ship = Hyperspace.ships(destination)
-    if ship and (ship:HasAugmentation("AUG_LILY_ULTRA_ECM") > 0 or (ship:HasSystem(SYS_ECM) and ship:GetSystem(SYS_ECM):Functioning() and (ship:HasAugmentation("UPG_LILY_ECM_ASB_SCRAMBLER") > 0 or ship:HasAugmentation("EX_LILY_ECM_ASB_SCRAMBLER") > 0))) and projectile:GetType() == 6 and projectile.destinationSpace == ship.iShipId then
+    if ship and (mods.lilyinno.hasAug(ship, "AUG_LILY_ULTRA_ECM") > 0 or (mods.lilyinno.hasSystem(ship, SYS_ECM) and ship:GetSystem(SYS_ECM):Functioning() and (mods.lilyinno.hasAug(ship, "UPG_LILY_ECM_ASB_SCRAMBLER") > 0 or mods.lilyinno.hasAug(ship, "EX_LILY_ECM_ASB_SCRAMBLER") > 0))) and projectile:GetType() == 6 and projectile.destinationSpace == ship.iShipId then
         projectile.target = Hyperspace.Pointf(-400, projectile.target.y)
         projectile:ComputeHeading()
     end

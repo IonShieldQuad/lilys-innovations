@@ -517,15 +517,15 @@ end
 local function get_fourth_button_name(shipManager)
     local name = "locked"
 
-    if shipManager:HasAugmentation("UPG_LILY_INFUSION_OVERLOADED_UNLOCK") > 0 then
+    if mods.lilyinno.hasAug(shipManager, "UPG_LILY_INFUSION_OVERLOADED_UNLOCK") > 0 then
         name = "overloaded"
-    elseif shipManager:HasAugmentation("UPG_LILY_INFUSION_CHAOTIC_UNLOCK") > 0 then
+    elseif mods.lilyinno.hasAug(shipManager, "UPG_LILY_INFUSION_CHAOTIC_UNLOCK") > 0 then
         name = "chaotic"
-    elseif shipManager:HasAugmentation("UPG_LILY_INFUSION_FIREBORNE_UNLOCK") > 0 then
+    elseif mods.lilyinno.hasAug(shipManager, "UPG_LILY_INFUSION_FIREBORNE_UNLOCK") > 0 then
         name = "fireborne"
-    elseif shipManager:HasAugmentation("UPG_LILY_INFUSION_EXPLOSIVE_UNLOCK") > 0 then
+    elseif mods.lilyinno.hasAug(shipManager, "UPG_LILY_INFUSION_EXPLOSIVE_UNLOCK") > 0 then
         name = "explosive"
-    elseif shipManager:HasAugmentation("UPG_LILY_INFUSION_PHOENIX_UNLOCK") > 0 then
+    elseif mods.lilyinno.hasAug(shipManager, "UPG_LILY_INFUSION_PHOENIX_UNLOCK") > 0 then
         name = "phoenix"
     end
 
@@ -668,7 +668,7 @@ script.on_render_event(Defines.RenderEvents.SYSTEM_BOX,
 
 
 script.on_internal_event(Defines.InternalEvents.JUMP_ARRIVE, function(shipManager)
-if shipManager:HasSystem(SYS_INF) then
+if mods.lilyinno.hasSystem(shipManager, SYS_INF) then
         local lily_infusion_bay_system = shipManager:GetSystem(SYS_INF)
         local sys_inf_data = userdata_table(shipManager, "mods.lilyinno.infusionbay")
 
@@ -716,9 +716,9 @@ script.on_internal_event(Defines.InternalEvents.ON_MOUSE_L_BUTTON_DOWN, function
             userdata_table(shipManager, "mods.lilyinno.shockneutralizer").selectmode = false
             rechargeTimer[shipManager.iShipId] = 0
             Hyperspace.Sounds:PlaySoundMix("lily_infusion_bay_select_1", -1, false)
-            --if shipManager:HasAugmentation("UPG_LILY_WIDE_NEUTRALIZE") > 0 or shipManager:HasAugmentation("EX_LILY_WIDE_NEUTRALIZE") > 0 then
+            --if mods.lilyinno.hasAug(shipManager, "UPG_LILY_WIDE_NEUTRALIZE") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_WIDE_NEUTRALIZE") > 0 then
             local adjRooms
-            if (shipManager:HasAugmentation("UPG_LILY_WIDE_NEUTRALIZE") + shipManager:HasAugmentation("EX_LILY_WIDE_NEUTRALIZE")) >= 2 then
+            if (mods.lilyinno.hasAug(shipManager, "UPG_LILY_WIDE_NEUTRALIZE") + mods.lilyinno.hasAug(shipManager, "EX_LILY_WIDE_NEUTRALIZE")) >= 2 then
                 adjRooms = get_adjacent_rooms(shipManager.iShipId, roomAtMouse, true)
             else
                 adjRooms = get_adjacent_rooms(shipManager.iShipId, roomAtMouse, false)
@@ -737,7 +737,7 @@ end)
 --]]
 
 script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
-    if shipManager:HasSystem(SYS_INF) then
+    if mods.lilyinno.hasSystem(shipManager, SYS_INF) then
         mods.lilyinno.profiler.enter("inf_ship_loop")
         local lily_infusion_bay_system = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId(
             "lily_infusion_bay"))
@@ -864,7 +864,7 @@ phoenixBlacklist["eldritch_cat"] = true
 
 script.on_internal_event(Defines.InternalEvents.CREW_LOOP, function(crew)
     local shipManager = Hyperspace.ships(crew.iShipId)
-    if shipManager and shipManager:HasSystem(SYS_INF) then
+    if shipManager and mods.lilyinno.hasSystem(shipManager, SYS_INF) then
         mods.lilyinno.profiler.enter("inf_crew_loop")
         local lily_infusion_bay_system = shipManager:GetSystem(SYS_INF)
         local infData = userdata_table(crew, "mods.lilyinno.infusionbay")
@@ -966,7 +966,7 @@ script.on_internal_event(Defines.InternalEvents.CREW_LOOP, function(crew)
 
 
 
-        if shipManager:HasAugmentation("UPG_LILY_SICKNESS_RECOVERY") > 0 or shipManager:HasAugmentation("EX_LILY_SICKNESS_RECOVERY") > 0 then
+        if mods.lilyinno.hasAug(shipManager, "UPG_LILY_SICKNESS_RECOVERY") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_SICKNESS_RECOVERY") > 0 then
             if infData.infusionType then
                 local mult = 0
                 if lily_infusion_bay_system:GetEffectivePower() > 0 then
@@ -1060,7 +1060,7 @@ end)
 script.on_render_event(Defines.RenderEvents.CREW_MEMBER_HEALTH, function(crew)
     mods.lilyinno.profiler.enter("inf_render_health")
 local shipManager = Hyperspace.ships(crew.iShipId)
-    if shipManager and shipManager:HasSystem(SYS_INF) then
+    if shipManager and mods.lilyinno.hasSystem(shipManager, SYS_INF) then
         local lily_infusion_bay_system = shipManager:GetSystem(SYS_INF)
         local infData = userdata_table(crew, "mods.lilyinno.infusionbay")
         if infData.hasDormantInfusion == nil then

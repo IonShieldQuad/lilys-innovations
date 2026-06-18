@@ -69,10 +69,6 @@ local SYS_BRACE = Hyperspace.ShipSystem.NameToSystemId("lily_system_bracers")
 local bracersRoomCache = {}
 bracersRoomCache[0] = -1
 bracersRoomCache[1] = -1
-local aebCache = {}
-aebCache[0] = false
-aebCache[1] = false
-local hasBoon = false
 
 --Handles tooltips and mousever descriptions per level
 local function get_level_description_lily_system_bracers(systemId, level, tooltip)
@@ -148,7 +144,7 @@ end)
 
 
 script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
-    if shipManager:HasSystem(SYS_BRACE) then
+    if mods.lilyinno.hasSystem(shipManager, SYS_BRACE) then
         mods.lilyinno.profiler.enter("brace_ship_loop")
         local lily_system_bracers_system = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId(
             "lily_system_bracers"))
@@ -171,9 +167,6 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         end
 
         bracersRoomCache[shipManager.iShipId] = lily_system_bracers_system.roomId
-        hasBoon = shipManager:HasAugmentation("BOON_LILY_SYSTEM_BRACERS") > 0
-        aebCache[shipManager.iShipId] = not lily_system_bracers_system:CompletelyDestroyed() and
-        (shipManager:HasAugmentation("UPG_LILY_BRACERS_AETHER") > 0 or shipManager:HasAugmentation("EX_LILY_BRACERS_AETHER") > 0)
 
         if not sys_brace_data.absorbedDamage then
             sys_brace_data.absorbedDamage = 0
@@ -231,14 +224,14 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
             --lily_system_bracers_system.healthState.first = math.max(lily_system_bracers_system.healthState.first - absorbedDamage, 0)
         end
 
-        if shipManager:HasAugmentation("UPG_LILY_BRACERS_REGEN") > 0 or shipManager:HasAugmentation("EX_LILY_BRACERS_REGEN") > 0 then
+        if mods.lilyinno.hasAug(shipManager, "UPG_LILY_BRACERS_REGEN") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_BRACERS_REGEN") > 0 then
             lily_system_bracers_system:PartialRepair(0.75, true)
         end
 
         sys_brace_data.absorbedDamage = 0
         sys_brace_data.systemSaves = {}
 
-        if shipManager:HasAugmentation("UPG_LILY_BRACERS_COVERAGE") > 0 or shipManager:HasAugmentation("EX_LILY_BRACERS_COVERAGE") > 0 then
+        if mods.lilyinno.hasAug(shipManager, "UPG_LILY_BRACERS_COVERAGE") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_BRACERS_COVERAGE") > 0 then
             for sys in vter(shipManager.vSystemList) do
                 ---@type Hyperspace.ShipSystem
                 sys = sys
@@ -250,7 +243,6 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         mods.lilyinno.profiler.exit("brace_ship_loop")
     else
         bracersRoomCache[shipManager.iShipId] = -1
-        aebCache[shipManager.iShipId] = false
         if shipManager.iShipId == 0 then
             Hyperspace.playerVariables.lily_system_bracers = 0
         end
@@ -299,17 +291,17 @@ local function render_system_bracers_effects(ship, experimental)
     end
 
     local shipManager = Hyperspace.ships(ship.iShipId)
-    if shipManager:HasSystem(SYS_BRACE) then
+    if mods.lilyinno.hasSystem(shipManager, SYS_BRACE) then
         local rooms = ship.vRoomList
 
         local working = not shipManager:GetSystem(SYS_BRACE):CompletelyDestroyed()
 
         local usedCorners = corners
 
-        if shipManager:HasAugmentation("UPG_LILY_BRACERS_COVERAGE") > 0 or shipManager:HasAugmentation("EX_LILY_BRACERS_COVERAGE") > 0 then
+        if mods.lilyinno.hasAug(shipManager, "UPG_LILY_BRACERS_COVERAGE") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_BRACERS_COVERAGE") > 0 then
             usedCorners = cornersShielded
         end
-        if shipManager:HasAugmentation("UPG_LILY_BRACERS_AETHER") > 0 or shipManager:HasAugmentation("EX_LILY_BRACERS_AETHER") > 0 then
+        if mods.lilyinno.hasAug(shipManager, "UPG_LILY_BRACERS_AETHER") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_BRACERS_AETHER") > 0 then
             usedCorners = cornersAether
         end
 
@@ -363,7 +355,7 @@ script.on_internal_event(Defines.InternalEvents.SYSTEM_ADD_DAMAGE, function(sys,
         return Defines.Chain.CONTINUE, amount
     end
     local ship = Hyperspace.ships(sys._shipObj.iShipId)
-    if ship and ship:HasSystem(SYS_BRACE) then
+    if ship and mods.lilyinno.hasSystem(ship, SYS_BRACE) then
         local lily_system_bracers = ship:GetSystem(SYS_BRACE)
         if lily_system_bracers:CompletelyDestroyed() then
             return Defines.Chain.CONTINUE, amount
@@ -384,7 +376,7 @@ script.on_internal_event(Defines.InternalEvents.SYSTEM_ADD_DAMAGE, function(sys,
             --userdata_table(ship, "mods.lilyinno.systembracers").absorbedDamage =
             --userdata_table(ship, "mods.lilyinno.systembracers").absorbedDamage + absorbedDamage
             local absorbed = false
-            if ship:HasAugmentation("UPG_LILY_BRACERS_THERMAL") > 0 or ship:HasAugmentation("EX_LILY_BRACERS_THERMAL") > 0 then
+            if mods.lilyinno.hasAug(ship, "UPG_LILY_BRACERS_THERMAL") > 0 or mods.lilyinno.hasAug(ship, "EX_LILY_BRACERS_THERMAL") > 0 then
                 absorbed = math.random() < 0.5
             end
 
@@ -408,7 +400,7 @@ end, 2147483647)
 
 
 script.on_internal_event(Defines.InternalEvents.DAMAGE_SYSTEM, function(shipManager, projectile, roomId, damage)
-    if shipManager and shipManager:HasSystem(SYS_BRACE) then
+    if shipManager and mods.lilyinno.hasSystem(shipManager, SYS_BRACE) then
         local lily_system_bracers = shipManager:GetSystem(SYS_BRACE)
         local sys_brace_data = userdata_table(shipManager, "mods.lilyinno.systembracers")
 
@@ -489,17 +481,17 @@ script.on_internal_event(Defines.InternalEvents.CALCULATE_STAT_POST, function(cr
         if crew and (not crew.bOutOfGame) and (crew.currentShipId == 0 or crew.currentShipId == 1) and bracersRoomCache[crew.currentShipId] >= 0 then
 
             if bracersRoomCache[crew.currentShipId] == crew.iRoomId then
-                if stat == Hyperspace.CrewStat.REPAIR_SPEED_MULTIPLIER and (not hasBoon or crew.currentShipId == 1) then
+                if stat == Hyperspace.CrewStat.REPAIR_SPEED_MULTIPLIER and (not (mods.lilyinno.hasAug(Hyperspace.ships(crew.currentShipId), "BOON_LILY_SYSTEM_BRACERS") > 0) or crew.currentShipId == 1) then
                     amount = amount * 0.5
                 end
-                if stat == Hyperspace.CrewStat.FIRE_REPAIR_MULTIPLIER and (not hasBoon or crew.currentShipId == 1) then
+                if stat == Hyperspace.CrewStat.FIRE_REPAIR_MULTIPLIER and (not (mods.lilyinno.hasAug(Hyperspace.ships(crew.currentShipId), "BOON_LILY_SYSTEM_BRACERS") > 0) or crew.currentShipId == 1) then
                     amount = amount * 2
                 end
                 if stat == Hyperspace.CrewStat.SABOTAGE_SPEED_MULTIPLIER then
                     amount = amount * 0.5
                 end
             end
-            if aebCache[crew.currentShipId] and crew.currentShipId ~= crew.iShipId then
+            if mods.lilyinno.hasAug(Hyperspace.ships(crew.currentShipId), "UPG_LILY_BRACERS_AETHER") > 0 or mods.lilyinno.hasAug(Hyperspace.ships(crew.currentShipId), "EX_LILY_BRACERS_AETHER") > 0 and crew.currentShipId ~= crew.iShipId then
                 if stat == Hyperspace.CrewStat.SABOTAGE_SPEED_MULTIPLIER or stat == Hyperspace.CrewStat.TRUE_HEAL_AMOUNT then
 
                     local crewRoom = crew.iRoomId

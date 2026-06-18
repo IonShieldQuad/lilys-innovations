@@ -60,7 +60,7 @@ function P.report()
         return
     end
     print("=== PROFILING REPORT ===")
-    print(string.format("%-24s %8s %12s %12s %10s %14s %10s",
+    print(string.format("%-24s %8s %12s %12s %10s %16s %12s",
         "Label", "Calls", "Total(ms)", "Avg(ms)", "Max(ms)", "per frame (ms)", "% total"))
     for label, rec in pairs(P._records) do
         local totalMs = rec.total * 1000

@@ -58,9 +58,6 @@ end)
 
 local sun = false
 
-local surgeCache = {}
-surgeCache[0] = false
-surgeCache[1] = false
 
 script.on_game_event("BLUE_GIANT", false, function() sun = true end)
 script.on_game_event("BLUE_GIANT_FLARE", false, function() sun = true end)
@@ -68,18 +65,14 @@ script.on_game_event("BLUE_GIANT_FLARE", false, function() sun = true end)
 script.on_internal_event(Defines.InternalEvents.JUMP_LEAVE, function() sun = false end)
 
 script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
-    if shipManager then
-        surgeCache[shipManager.iShipId] = (shipManager:HasAugmentation("UPG_LILY_BATTERY_SURGE_OVERDRIVE") > 0 or shipManager:HasAugmentation("EX_LILY_BATTERY_SURGE_OVERDRIVE") > 0)
-    end
-
     if shipManager.cloneSystem and shipManager.cloneSystem.healthState.second > 0 then
-        if shipManager:HasAugmentation("UPG_LILY_CLONEBAY_REGEN") > 0 or shipManager:HasAugmentation("EX_LILY_CLONEBAY_REGEN") > 0 then
+        if mods.lilyinno.hasAug(shipManager, "UPG_LILY_CLONEBAY_REGEN") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_CLONEBAY_REGEN") > 0 then
             shipManager.cloneSystem:PartialRepair(0.25, true)
         end
     end
 
-    if shipManager:HasAugmentation("UPG_CREW_OXYGEN") > 0 or shipManager:HasAugmentation("CREW_OXYGEN") > 0 then
-        local mult = 0.8 * (shipManager:HasAugmentation("UPG_CREW_OXYGEN") + shipManager:HasAugmentation("CREW_OXYGEN"))
+    if mods.lilyinno.hasAug(shipManager, "UPG_CREW_OXYGEN") > 0 or mods.lilyinno.hasAug(shipManager, "CREW_OXYGEN") > 0 then
+        local mult = 0.8 * (mods.lilyinno.hasAug(shipManager, "UPG_CREW_OXYGEN") + mods.lilyinno.hasAug(shipManager, "CREW_OXYGEN"))
 
         local rooms = shipManager.ship.vRoomList
 
@@ -91,14 +84,14 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
             if numFires > 0 then
                 local o2sys = shipManager.oxygenSystem
                 local vals = { 0, 0.3, 0.9, 1.8, 2.7, 4, 4, 4, 4, 4, 4, 4, 4, 4}
-                if shipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("oxygen")) and o2sys then
+                if mods.lilyinno.hasSystem(shipManager, Hyperspace.ShipSystem.NameToSystemId("oxygen")) and o2sys then
                     o2sys:ModifyRoomOxygen(room.iRoomId, -vals[o2sys:GetEffectivePower() + 1] * mult )
                 end
             end
         end
     end
-    if shipManager:HasAugmentation("UPG_LILY_OXYGEN_BACKUP") > 0 or shipManager:HasAugmentation("EX_LILY_OXYGEN_BACKUP") > 0 then
-        if shipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("oxygen")) then
+    if mods.lilyinno.hasAug(shipManager, "UPG_LILY_OXYGEN_BACKUP") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_OXYGEN_BACKUP") > 0 then
+        if mods.lilyinno.hasSystem(shipManager, Hyperspace.ShipSystem.NameToSystemId("oxygen")) then
             local o2sys = shipManager.oxygenSystem
             if (o2sys:CompletelyDestroyed() or o2sys:GetEffectivePower() == 0) and shipManager:GetFireCount(o2sys.roomId) == 0 then
                 o2sys:ModifyRoomOxygen(o2sys.roomId, 0.12)
@@ -106,8 +99,8 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         end
     end
 
-    if shipManager:HasAugmentation("UPG_LILY_DOORS_FAILSAFE") > 0 or shipManager:HasAugmentation("EX_LILY_DOORS_FAILSAFE") > 0 then
-        if shipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("doors")) then
+    if mods.lilyinno.hasAug(shipManager, "UPG_LILY_DOORS_FAILSAFE") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_DOORS_FAILSAFE") > 0 then
+        if mods.lilyinno.hasSystem(shipManager, Hyperspace.ShipSystem.NameToSystemId("doors")) then
             ---@type Hyperspace.ShipSystem
             local doorSys = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("doors"))
             if (not shipManager:DoorsFunction() or doorSys:CompletelyDestroyed())then
@@ -126,7 +119,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         end
     end
 
-    if shipManager:HasAugmentation("UPG_LILY_INN_PILOT") > 0 or shipManager:HasAugmentation("EX_LILY_INN_PILOT") > 0 then
+    if mods.lilyinno.hasAug(shipManager, "UPG_LILY_INN_PILOT") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_INN_PILOT") > 0 then
         local sys = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("pilot"))
         if sys and not sys:CompletelyDestroyed() then
             sys.bManned = true
@@ -134,14 +127,14 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         end
 
     end
-    if shipManager:HasAugmentation("UPG_LILY_INN_SENSORS") > 0 or shipManager:HasAugmentation("EX_LILY_INN_SENSORS") > 0 then
+    if mods.lilyinno.hasAug(shipManager, "UPG_LILY_INN_SENSORS") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_INN_SENSORS") > 0 then
         local sys = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("sensors"))
         if sys then
             sys.bManned = true
             sys.iActiveManned = math.max(sys.iActiveManned, 1)
         end
     end
-    if shipManager:HasAugmentation("UPG_LILY_INN_DOORS") > 0 or shipManager:HasAugmentation("EX_LILY_INN_DOORS") > 0 then
+    if mods.lilyinno.hasAug(shipManager, "UPG_LILY_INN_DOORS") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_INN_DOORS") > 0 then
         local sys = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("doors"))
         if sys and sys:Functioning() then
             sys.bManned = true
@@ -149,14 +142,14 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         end
     end
     
-    if shipManager:HasAugmentation("UPG_LILY_BATTERY_SURGE_OVERDRIVE") > 0 or shipManager:HasAugmentation("EX_LILY_BATTERY_SURGE_OVERDRIVE") > 0 then
+    if mods.lilyinno.hasAug(shipManager, "UPG_LILY_BATTERY_SURGE_OVERDRIVE") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_BATTERY_SURGE_OVERDRIVE") > 0 then
         local battery = shipManager.batterySystem
         if battery and battery.lockTimer then
             local deionizationBoost = -0.20
             battery.lockTimer.currTime = battery.lockTimer.currTime + Hyperspace.FPS.SpeedFactor / 16 * deionizationBoost
         end
     end
-    if shipManager:HasAugmentation("UPG_LILY_BATTERY_SOLAR_POWER") > 0 or shipManager:HasAugmentation("EX_LILY_BATTERY_SOLAR_POWER") > 0 then
+    if mods.lilyinno.hasAug(shipManager, "UPG_LILY_BATTERY_SOLAR_POWER") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_BATTERY_SOLAR_POWER") > 0 then
         local battery = shipManager.batterySystem
         local space = Hyperspace.App.world.space
         sun = sun or space.sunLevel
@@ -185,7 +178,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
 --]]
 
 
-    if shipManager:HasAugmentation("UPG_LILY_DRONE_BOARDING_SMART") > 0 or shipManager:HasAugmentation("EX_LILY_DRONE_BOARDING_SMART") > 0 then
+    if mods.lilyinno.hasAug(shipManager, "UPG_LILY_DRONE_BOARDING_SMART") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_DRONE_BOARDING_SMART") > 0 then
         local spaceManager = Hyperspace.App.world.space
         local otherShipManager = Hyperspace.ships(1 - shipManager.iShipId)
         if spaceManager and otherShipManager then
@@ -333,7 +326,7 @@ end)
 
 script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function(shipManager, augment, value)
     mods.lilyinno.profiler.enter("aug_aug_val")
-    if shipManager and surgeCache[shipManager.iShipId] then
+    if shipManager and (mods.lilyinno.hasAug(shipManager, "UPG_LILY_BATTERY_SURGE_OVERDRIVE") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_BATTERY_SURGE_OVERDRIVE") > 0) then
         local battery = shipManager.batterySystem
 
         if battery and battery.bTurnedOn then
@@ -356,16 +349,16 @@ script.on_internal_event(Defines.InternalEvents.GET_DODGE_FACTOR, function(shipM
     if value == 0 then
         return Defines.Chain.CONTINUE, value
     end
-    if shipManager and (shipManager:HasAugmentation("UPG_LILY_BATTERY_SURGE_OVERDRIVE") > 0 or shipManager:HasAugmentation("EX_LILY_BATTERY_SURGE_OVERDRIVE") > 0) then
+    if shipManager and (mods.lilyinno.hasAug(shipManager, "UPG_LILY_BATTERY_SURGE_OVERDRIVE") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_BATTERY_SURGE_OVERDRIVE") > 0) then
         local battery = shipManager.batterySystem
 
         if battery and battery.bTurnedOn then
             local level = battery.healthState.first
-            
+
             if value > 0 then
                 value = value + level * 5
             end
-            
+
         end
     end
     return Defines.Chain.CONTINUE, value

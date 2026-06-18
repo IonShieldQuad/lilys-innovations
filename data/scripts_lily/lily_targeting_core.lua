@@ -141,10 +141,6 @@ local skillTimers = {}
 skillTimers[0] = Hyperspace.TimerHelper(true)
 skillTimers[1] = Hyperspace.TimerHelper(true)
 
-local crewBoostCache = {}
-crewBoostCache[0] = false
-crewBoostCache[1] = true
-
 local roomTargetCache = {}
 roomTargetCache[0] = {}
 roomTargetCache[1] = {}
@@ -152,10 +148,6 @@ roomTargetCache[1] = {}
 local effLevelCache = {}
 effLevelCache[0] = {}
 effLevelCache[1] = {}
-
-local reloadaugCache = {}
-reloadaugCache[0] = false
-reloadaugCache[1] = false
 
 --Handles tooltips and mousever descriptions per level
 local function get_level_description_lily_targeting_core(systemId, level, tooltip)
@@ -245,7 +237,7 @@ script.on_internal_event(Defines.InternalEvents.SYSTEM_BOX_KEY_DOWN, function(sy
         lastKeyDown = key
         --print("press key:"..key.." shift:"..tostring(shift))
         local shipManager = Hyperspace.ships.player
-        if not Hyperspace.ships.player:HasSystem(SYS_TGT) then return end
+        if not mods.lilyinno.hasSystem(Hyperspace.ships.player, SYS_TGT) then return end
         if key == 105 then
             if activationTimer[1] >= 1 then
                 local sys_tgt_data = userdata_table(shipManager, "mods.lilyinno.targetingcore")
@@ -499,14 +491,13 @@ end
 
 script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
     local otherShipManager = Hyperspace.ships(1 - shipManager.iShipId)
-    if shipManager:HasSystem(SYS_TGT) then
+    if mods.lilyinno.hasSystem(shipManager, SYS_TGT) then
         mods.lilyinno.profiler.enter("tgt_ship_loop")
         local lily_targeting_core_system = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId(
             "lily_targeting_core"))
         local sys_tgt_data = userdata_table(shipManager, "mods.lilyinno.targetingcore")
 
         if shipManager then
-            reloadaugCache[shipManager.iShipId] = (shipManager:HasAugmentation("UPG_LILY_TARGETING_RELOAD") > 0 or shipManager:HasAugmentation("EX_LILY_TARGETING_RELOAD") > 0)
         end
 
         local targetroom = sys_tgt_data.targetroom
@@ -569,7 +560,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         local efflevel = getEffectiveTargetingLevel(lily_targeting_core_system)
         local multiplier = 1 / 6.0
 
-        if shipManager:HasAugmentation("UPG_LILY_TARGETING_OVERCLOCK") > 0 or shipManager:HasAugmentation("EX_LILY_TARGETING_OVERCLOCK") > 0 then
+        if mods.lilyinno.hasAug(shipManager, "UPG_LILY_TARGETING_OVERCLOCK") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_TARGETING_OVERCLOCK") > 0 then
             multiplier = 1 / 1.5
         end
 
@@ -604,8 +595,8 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         end
 
         -- Auto target cloaking
-        if shipManager and (shipManager:HasAugmentation("UPG_LILY_TARGETING_AUTOLOCK") > 0 or shipManager:HasAugmentation("EX_LILY_TARGETING_AUTOLOCK") > 0) then
-            if otherShipManager and otherShipManager._targetable.hostile and otherShipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("cloaking")) and not (targetroom and targetroom > -1) and activationTimer[shipManager.iShipId] >= 1 then
+        if shipManager and (mods.lilyinno.hasAug(shipManager, "UPG_LILY_TARGETING_AUTOLOCK") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_TARGETING_AUTOLOCK") > 0) then
+            if otherShipManager and otherShipManager._targetable.hostile and mods.lilyinno.hasSystem(otherShipManager, Hyperspace.ShipSystem.NameToSystemId("cloaking")) and not (targetroom and targetroom > -1) and activationTimer[shipManager.iShipId] >= 1 then
                 selectRoom(shipManager, otherShipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("cloaking")).roomId)
                 sys_tgt_data.selectmode = false
                 --activationTimer[shipManager.iShipId] = 0
@@ -635,7 +626,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
 
 
         if shipManager and shipManager.iShipId == 1 then
-            if otherShipManager and shipManager._targetable.hostile and otherShipManager:HasSystem(Hyperspace.ShipSystem.NameToSystemId("cloaking")) and not (targetroom and targetroom > -1) and activationTimer[shipManager.iShipId] >= 1 then
+            if otherShipManager and shipManager._targetable.hostile and mods.lilyinno.hasSystem(otherShipManager, Hyperspace.ShipSystem.NameToSystemId("cloaking")) and not (targetroom and targetroom > -1) and activationTimer[shipManager.iShipId] >= 1 then
                 selectRoom(shipManager, otherShipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId("cloaking")).roomId)
                 sys_tgt_data.selectmode = false
                 activationTimer[shipManager.iShipId] = 0
@@ -656,7 +647,6 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
             end
         end
 
-        crewBoostCache[shipManager.iShipId] = (shipManager:HasAugmentation("UPG_LILY_TARGETING_UPLINK") > 0 or shipManager:HasAugmentation("EX_LILY_TARGETING_UPLINK") > 0)
 
         if sys_tgt_data.hologram then
             ---@type Hyperspace.CrewMember
@@ -671,7 +661,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
                 local sys = otherShipManager:GetSystemInRoom(targetroom)
                 --print("Set:", sys and Hyperspace.ShipSystem.SystemIdToName(sys:GetId()) or "empty" )
                 otherShipManager.ship:SetRoomBlackout(targetroom, false)
-                if otherShipManager.cloakSystem and otherShipManager.cloakSystem.bTurnedOn and (true or shipManager:HasAugmentation("UPG_LILY_TARGETING_ANTICLOAK") > 0 or shipManager:HasAugmentation("EX_LILY_TARGETING_ANTICLOAK") > 0) then
+                if otherShipManager.cloakSystem and otherShipManager.cloakSystem.bTurnedOn and (true or mods.lilyinno.hasAug(shipManager, "UPG_LILY_TARGETING_ANTICLOAK") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_TARGETING_ANTICLOAK") > 0) then
                     if not sys_tgt_data.hologram then
                         local holo = otherShipManager:AddCrewMemberFromString("Hologram", "hologram", true, targetroom, true, false)
                         Hyperspace.StatBoostManager.GetInstance():CreateTimedAugmentBoost(
@@ -713,7 +703,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         effLevelCache[shipManager.iShipId] = getEffectiveTargetingLevel(lily_targeting_core_system)
 
         local bonusrooms = sys_tgt_data.bonusrooms
-        --[[if bonusrooms and (shipManager:HasAugmentation("UPG_LILY_WIDE_NEUTRALIZE") > 0 or shipManager:HasAugmentation("EX_LILY_WIDE_NEUTRALIZE") > 0) then
+        --[[if bonusrooms and (mods.lilyinno.hasAug(shipManager, "UPG_LILY_WIDE_NEUTRALIZE") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_WIDE_NEUTRALIZE") > 0) then
             for id, coord in pairs(bonusrooms) do
                 local sys = shipManager:GetSystemInRoom(id)
                 local deionizationBoost = 0.5 * activationTimer[shipManager.iShipId] * efflevel * 0.15
@@ -725,7 +715,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         end--]]
 
         roomTargetCache[shipManager.iShipId] = {targetroom}
-        if shipManager:HasAugmentation("EX_LILY_TARGETING_MULTITHREAD") > 0 or shipManager:HasAugmentation("UPG_LILY_TARGETING_MULTITHREAD") > 0 then
+        if mods.lilyinno.hasAug(shipManager, "EX_LILY_TARGETING_MULTITHREAD") > 0 or mods.lilyinno.hasAug(shipManager, "UPG_LILY_TARGETING_MULTITHREAD") > 0 then
             for id, coord in pairs(bonusrooms) do
                 roomTargetCache[#roomTargetCache+1] = id
             end
@@ -737,7 +727,6 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         end
         mods.lilyinno.profiler.exit("tgt_ship_loop")
     else
-        crewBoostCache[shipManager.iShipId] = false
         roomTargetCache[shipManager.iShipId] = {}
         effLevelCache[shipManager.iShipId] = 0
         if shipManager.iShipId == 0 then
@@ -748,7 +737,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
 
 
     --For Enemy Ship!
-    if otherShipManager and otherShipManager:HasSystem(SYS_TGT) then
+    if otherShipManager and mods.lilyinno.hasSystem(otherShipManager, SYS_TGT) then
         local lily_targeting_core_system = otherShipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId(
             "lily_targeting_core"))
 
@@ -761,7 +750,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
 
         local targetroom = userdata_table(otherShipManager, "mods.lilyinno.targetingcore").targetroom
         if targetroom and targetroom >= 0 then
-            if (true or otherShipManager:HasAugmentation("UPG_LILY_TARGETING_ANTICLOAK") > 0 or otherShipManager:HasAugmentation("EX_LILY_TARGETING_ANTICLOAK") > 0) then
+            if (true or mods.lilyinno.hasAug(otherShipManager, "UPG_LILY_TARGETING_ANTICLOAK") > 0 or mods.lilyinno.hasAug(otherShipManager, "EX_LILY_TARGETING_ANTICLOAK") > 0) then
                 if activationTimer[otherShipManager.iShipId] > 0 then
                     shipManager.ship:SetRoomBlackout(targetroom, false)
                 end
@@ -780,9 +769,9 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
             end
         end
         local bonusrooms = userdata_table(otherShipManager, "mods.lilyinno.targetingcore").bonusrooms
-        if bonusrooms and (otherShipManager:HasAugmentation("UPG_LILY_TARGETING_MULTITHREAD") > 0 or otherShipManager:HasAugmentation("EX_LILY_TARGETING_MULTITHREAD") > 0) then
+        if bonusrooms and (mods.lilyinno.hasAug(otherShipManager, "UPG_LILY_TARGETING_MULTITHREAD") > 0 or mods.lilyinno.hasAug(otherShipManager, "EX_LILY_TARGETING_MULTITHREAD") > 0) then
             for id, coord in pairs(bonusrooms) do
-                if (true or otherShipManager:HasAugmentation("UPG_LILY_TARGETING_ANTICLOAK") > 0 or otherShipManager:HasAugmentation("EX_LILY_TARGETING_ANTICLOAK") > 0) then
+                if (true or mods.lilyinno.hasAug(otherShipManager, "UPG_LILY_TARGETING_ANTICLOAK") > 0 or mods.lilyinno.hasAug(otherShipManager, "EX_LILY_TARGETING_ANTICLOAK") > 0) then
                     if activationTimer[otherShipManager.iShipId] > 0 then
                         shipManager.ship:SetRoomBlackout(id, false)
                     end
@@ -809,26 +798,26 @@ script.on_internal_event(Defines.InternalEvents.PROJECTILE_FIRE, function(projec
         local shipManager = Hyperspace.ships(projectile.ownerId)
         local otherShipManager = Hyperspace.ships(1 - projectile.ownerId)
         if shipManager and otherShipManager then
-            if shipManager:HasAugmentation("BOON_LILY_TARGETING_CORE") > 0 then
+            if mods.lilyinno.hasAug(shipManager, "BOON_LILY_TARGETING_CORE") > 0 then
                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod + 10
             end
-            
-            
+
+
             local sys_tgt_data = userdata_table(shipManager, "mods.lilyinno.targetingcore")
             local targetroom = sys_tgt_data.targetroom
             --print("TGT:", targetroom or "nil")
-            if shipManager:HasSystem(SYS_TGT) and targetroom and targetroom > -1 then
+            if mods.lilyinno.hasSystem(shipManager, SYS_TGT) and targetroom and targetroom > -1 then
                 local sys = shipManager:GetSystem(SYS_TGT)
                 local efflevel = getEffectiveTargetingLevel(sys)
 
                 local projTargetRoom = get_room_at_location(otherShipManager, projectile.target, true)
                 --print("TGT2:", projTargetRoom or "nil")
 
-                if targetroom and activationTimer[shipManager.iShipId] >= 1 and weapon and weapon.blueprint and (shipManager:HasAugmentation("UPG_LILY_TARGETING_HOMING") > 0 or shipManager:HasAugmentation("EX_LILY_TARGETING_HOMING") > 0) then
+                if targetroom and activationTimer[shipManager.iShipId] >= 1 and weapon and weapon.blueprint and (mods.lilyinno.hasAug(shipManager, "UPG_LILY_TARGETING_HOMING") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_TARGETING_HOMING") > 0) then
                     local bp = weapon.blueprint
                     local hitBonusRoom = false
                     local bonusrooms = sys_tgt_data.bonusrooms
-                    if bonusrooms and (shipManager:HasAugmentation("UPG_LILY_TARGETING_MULTITHREAD") > 0 or shipManager:HasAugmentation("EX_LILY_TARGETING_MULTITHREAD") > 0) then
+                    if bonusrooms and (mods.lilyinno.hasAug(shipManager, "UPG_LILY_TARGETING_MULTITHREAD") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_TARGETING_MULTITHREAD") > 0) then
                         for id, coord in pairs(bonusrooms) do
                             if projTargetRoom == id then
                                 hitBonusRoom = true
@@ -858,19 +847,19 @@ script.on_internal_event(Defines.InternalEvents.PROJECTILE_FIRE, function(projec
                 if targetroom == projTargetRoom then
                     projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod +
                     5 * efflevel * activationTimer[shipManager.iShipId] * activationTimer[shipManager.iShipId]
-                    if otherShipManager.cloakSystem and otherShipManager.cloakSystem.bTurnedOn and (true or shipManager:HasAugmentation("UPG_LILY_TARGETING_ANTICLOAK") > 0 or shipManager:HasAugmentation("EX_LILY_TARGETING_ANTICLOAK") > 0) then
+                    if otherShipManager.cloakSystem and otherShipManager.cloakSystem.bTurnedOn and (true or mods.lilyinno.hasAug(shipManager, "UPG_LILY_TARGETING_ANTICLOAK") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_TARGETING_ANTICLOAK") > 0) then
                         projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod + 10 +
                         5 * efflevel * activationTimer[shipManager.iShipId] * activationTimer[shipManager.iShipId]
                     end
                 end
                 local bonusrooms = sys_tgt_data.bonusrooms
-                if bonusrooms and (shipManager:HasAugmentation("UPG_LILY_TARGETING_MULTITHREAD") > 0 or shipManager:HasAugmentation("EX_LILY_TARGETING_MULTITHREAD") > 0) then
+                if bonusrooms and (mods.lilyinno.hasAug(shipManager, "UPG_LILY_TARGETING_MULTITHREAD") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_TARGETING_MULTITHREAD") > 0) then
                     for id, coord in pairs(bonusrooms) do
                         if projTargetRoom == id then
                             projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod +
                                 5 * efflevel * activationTimer[shipManager.iShipId] *
                                 activationTimer[shipManager.iShipId]
-                            if otherShipManager.cloakSystem and otherShipManager.cloakSystem.bTurnedOn and (true or shipManager:HasAugmentation("UPG_LILY_TARGETING_ANTICLOAK") > 0 or shipManager:HasAugmentation("EX_LILY_TARGETING_ANTICLOAK") > 0) then
+                            if otherShipManager.cloakSystem and otherShipManager.cloakSystem.bTurnedOn and (true or mods.lilyinno.hasAug(shipManager, "UPG_LILY_TARGETING_ANTICLOAK") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_TARGETING_ANTICLOAK") > 0) then
                                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod + 10 +
                                     5 * efflevel * (activationTimer[shipManager.iShipId] >= 1 and 1 or 0)
                             end
@@ -888,13 +877,13 @@ script.on_internal_event(Defines.InternalEvents.DRONE_FIRE, function(projectile,
         local shipManager = Hyperspace.ships(projectile.ownerId)
         local otherShipManager = Hyperspace.ships(1 - projectile.ownerId)
         if shipManager and otherShipManager then
-            if shipManager:HasAugmentation("BOON_LILY_TARGETING_CORE") > 0 then
+            if mods.lilyinno.hasAug(shipManager, "BOON_LILY_TARGETING_CORE") > 0 then
                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod + 10
             end
             local sys_tgt_data = userdata_table(shipManager, "mods.lilyinno.targetingcore")
             local targetroom = sys_tgt_data.targetroom
             --print("TGT:", targetroom or "nil")
-            if shipManager:HasSystem(SYS_TGT) and targetroom and targetroom > -1 then
+            if mods.lilyinno.hasSystem(shipManager, SYS_TGT) and targetroom and targetroom > -1 then
                 local sys = shipManager:GetSystem(SYS_TGT)
                 local efflevel = getEffectiveTargetingLevel(sys)
 
@@ -908,19 +897,19 @@ script.on_internal_event(Defines.InternalEvents.DRONE_FIRE, function(projectile,
                 if targetroom == projTargetRoom then
                     projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod +
                         5 * efflevel * activationTimer[shipManager.iShipId] * activationTimer[shipManager.iShipId]
-                    if otherShipManager.cloakSystem and otherShipManager.cloakSystem.bTurnedOn and (true or shipManager:HasAugmentation("UPG_LILY_TARGETING_ANTICLOAK") > 0 or shipManager:HasAugmentation("EX_LILY_TARGETING_ANTICLOAK") > 0) then
+                    if otherShipManager.cloakSystem and otherShipManager.cloakSystem.bTurnedOn and (true or mods.lilyinno.hasAug(shipManager, "UPG_LILY_TARGETING_ANTICLOAK") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_TARGETING_ANTICLOAK") > 0) then
                         projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod + 10 +
                         5 * efflevel * activationTimer[shipManager.iShipId] * activationTimer[shipManager.iShipId]
                     end
                 end
                 local bonusrooms = sys_tgt_data.bonusrooms
-                if bonusrooms and (shipManager:HasAugmentation("UPG_LILY_TARGETING_MULTITHREAD") > 0 or shipManager:HasAugmentation("EX_LILY_TARGETING_MULTITHREAD") > 0) then
+                if bonusrooms and (mods.lilyinno.hasAug(shipManager, "UPG_LILY_TARGETING_MULTITHREAD") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_TARGETING_MULTITHREAD") > 0) then
                     for id, coord in pairs(bonusrooms) do
                         if projTargetRoom == id then
                             projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod +
                                 5 * efflevel * activationTimer[shipManager.iShipId] *
                                 activationTimer[shipManager.iShipId]
-                            if otherShipManager.cloakSystem and otherShipManager.cloakSystem.bTurnedOn and (true or shipManager:HasAugmentation("UPG_LILY_TARGETING_ANTICLOAK") > 0 or shipManager:HasAugmentation("EX_LILY_TARGETING_ANTICLOAK") > 0) then
+                            if otherShipManager.cloakSystem and otherShipManager.cloakSystem.bTurnedOn and (true or mods.lilyinno.hasAug(shipManager, "UPG_LILY_TARGETING_ANTICLOAK") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_TARGETING_ANTICLOAK") > 0) then
                                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod + 10 +
                                     5 * efflevel * (activationTimer[shipManager.iShipId] >= 1 and 1 or 0)
                             end
@@ -937,13 +926,13 @@ script.on_internal_event(Defines.InternalEvents.DRONE_FIRE, function(projectile,
         if shipManager and otherShipManager and spacedrone.deployed and spacedrone.currentSpace == otherShipManager.iShipId then
             local sys_tgt_data = userdata_table(shipManager, "mods.lilyinno.targetingcore")
             local targetroom = sys_tgt_data.targetroom
-            if shipManager:HasSystem(SYS_TGT) and targetroom and targetroom > -1 and activationTimer[shipManager.iShipId] >= 1 then
+            if mods.lilyinno.hasSystem(shipManager, SYS_TGT) and targetroom and targetroom > -1 and activationTimer[shipManager.iShipId] >= 1 then
                 local sys = shipManager:GetSystem(SYS_TGT)
                 local efflevel = getEffectiveTargetingLevel(sys)
                 local bonusrooms = sys_tgt_data.bonusrooms
                 if math.random() < 0.5 then
                     spacedrone.targetLocation = otherShipManager:GetRoomCenter(targetroom)
-                elseif bonusrooms and (shipManager:HasAugmentation("UPG_LILY_TARGETING_MULTITHREAD") > 0 or shipManager:HasAugmentation("EX_LILY_TARGETING_MULTITHREAD") > 0) then
+                elseif bonusrooms and (mods.lilyinno.hasAug(shipManager, "UPG_LILY_TARGETING_MULTITHREAD") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_TARGETING_MULTITHREAD") > 0) then
                     local list = {}
                     for id, coord in pairs(bonusrooms or {}) do
                         list[#list+1] = id
@@ -961,7 +950,7 @@ script.on_internal_event(Defines.InternalEvents.PROJECTILE_INITIALIZE, function(
     if projectile and projectile:GetOwnerId() and projectile:GetOwnerId() >= 0 then
         local ownerShip = Hyperspace.ships(projectile:GetOwnerId())
         --print("ID:", projectile:GetOwnerId())
-        if ownerShip and ownerShip:HasSystem(SYS_TGT) and (ownerShip:HasAugmentation("UPG_LILY_TARGETING_STATUS") > 0 or ownerShip:HasAugmentation("EX_LILY_TARGETING_STATUS") > 0) then
+        if ownerShip and mods.lilyinno.hasSystem(ownerShip, SYS_TGT) and (mods.lilyinno.hasAug(ownerShip, "UPG_LILY_TARGETING_STATUS") > 0 or mods.lilyinno.hasAug(ownerShip, "EX_LILY_TARGETING_STATUS") > 0) then
             local sys = ownerShip:GetSystem(SYS_TGT)
             --print("SYS:", sys and "OK" or "FAIL")
             --print("STR:", getEffectiveTargetingLevel(sys))
@@ -989,10 +978,10 @@ end)
 -- Cloak charging
 script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
     local otherShipManager = Hyperspace.ships(1 - shipManager.iShipId)
-    if shipManager and otherShipManager and shipManager:HasSystem(SYS_TGT) then
+    if shipManager and otherShipManager and mods.lilyinno.hasSystem(shipManager, SYS_TGT) then
 
         -- Check for cloak charge
-        local cloakCharge = (true or shipManager:HasAugmentation("UPG_LILY_TARGETING_ANTICLOAK") > 0 or shipManager:HasAugmentation("EX_LILY_TARGETING_ANTICLOAK") > 0) and
+        local cloakCharge = (true or mods.lilyinno.hasAug(shipManager, "UPG_LILY_TARGETING_ANTICLOAK") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_TARGETING_ANTICLOAK") > 0) and
             otherShipManager and
             otherShipManager.cloakSystem and
             otherShipManager.cloakSystem.bTurnedOn
@@ -1001,7 +990,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         if cloakCharge then
             local sys = shipManager:GetSystem(SYS_TGT)
             local effPower = getEffectiveTargetingLevel(sys)
-            local mult = effPower * 0.2 * (1 + shipManager:GetAugmentationValue("AUTO_COOLDOWN"))
+            local mult = effPower * 0.2 * (1 + mods.lilyinno.getAugValue(shipManager, "AUTO_COOLDOWN"))
             local manning = 1.0
             if shipManager.weaponSystem and shipManager.weaponSystem.iActiveManned > 0 then
                 manning = math.max(0.1, 1 - 0.05 - 0.05 * shipManager.weaponSystem.iActiveManned)
@@ -1066,7 +1055,7 @@ end, 128)
 
 script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function(shipManager, augment, value)
     mods.lilyinno.profiler.enter("tgt_aug_val")
-    if shipManager and shipManager:HasSystem(SYS_TGT) and reloadaugCache[shipManager.iShipId] then
+    if shipManager and mods.lilyinno.hasAug(shipManager, "UPG_LILY_TARGETING_RELOAD") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_TARGETING_RELOAD") > 0 then
         local sys = shipManager:GetSystem(SYS_TGT)
 
         if sys then
@@ -1091,7 +1080,7 @@ script.on_render_event(Defines.RenderEvents.SHIP_SPARKS, function(ship)
     local otherShipManager = Hyperspace.ships(1 - ship.iShipId)
     --print("render_ok")
 
-    if shipManager and otherShipManager and otherShipManager:HasSystem(SYS_TGT) then
+    if shipManager and otherShipManager and mods.lilyinno.hasSystem(otherShipManager, SYS_TGT) then
         local targetroom = userdata_table(otherShipManager, "mods.lilyinno.targetingcore").targetroom
         local level = otherShipManager:GetSystem(SYS_TGT):GetEffectivePower()
         if otherShipManager and level > 0 and targetroom and targetroom > -1 then
@@ -1135,7 +1124,7 @@ script.on_render_event(Defines.RenderEvents.SHIP_SPARKS, function(ship)
 
 
             local bonusrooms = userdata_table(otherShipManager, "mods.lilyinno.targetingcore").bonusrooms
-            if bonusrooms and activationTimer[otherShipManager.iShipId] >= 1 and (otherShipManager:HasAugmentation("UPG_LILY_TARGETING_MULTITHREAD") > 0 or otherShipManager:HasAugmentation("EX_LILY_TARGETING_MULTITHREAD") > 0) then
+            if bonusrooms and activationTimer[otherShipManager.iShipId] >= 1 and (mods.lilyinno.hasAug(otherShipManager, "UPG_LILY_TARGETING_MULTITHREAD") > 0 or mods.lilyinno.hasAug(otherShipManager, "EX_LILY_TARGETING_MULTITHREAD") > 0) then
                 for id, coords in pairs(bonusrooms or {}) do
                     local c2 = shipManager:GetRoomCenter(id)
                     Graphics.CSurface.GL_Translate(c2.x, c2.y)
@@ -1159,7 +1148,7 @@ script.on_internal_event(Defines.InternalEvents.CALCULATE_STAT_PRE, function(cre
         stat = stat
 
         if stat == Hyperspace.CrewStat.DAMAGE_MULTIPLIER or stat == Hyperspace.CrewStat.DAMAGE_ENEMIES_AMOUNT or stat == Hyperspace.CrewStat.SABOTAGE_SPEED_MULTIPLIER then
-            if crewBoostCache[crew.iShipId] and activationTimer[crew.iShipId] >= 1 then
+            if mods.lilyinno.hasAug(Hyperspace.ships(crew.iShipId), "UPG_LILY_TARGETING_UPLINK") > 0 or mods.lilyinno.hasAug(Hyperspace.ships(crew.iShipId), "EX_LILY_TARGETING_UPLINK") > 0 and activationTimer[crew.iShipId] >= 1 then
                 if crew.currentShipId ~= crew.iShipId then
                     local inRoom = false
                     local rooms = roomTargetCache[crew.iShipId]

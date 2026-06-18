@@ -107,11 +107,8 @@ script.on_init(function()
 end)
 
 
-local aefCache = {}
-aefCache[0] = false
-aefCache[1] = true
 script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
-    if shipManager:HasSystem(SYS_FIBER) then
+    if mods.lilyinno.hasSystem(shipManager, SYS_FIBER) then
         mods.lilyinno.profiler.enter("fiber_ship_loop")
         local lily_fiber_liner_system = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId(
             "lily_fiber_liner"))
@@ -132,11 +129,11 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
             Hyperspace.playerVariables.lily_fiber_liner = level
         end
 
-        if shipManager:HasAugmentation("UPG_LILY_BUNKER_FIBER") == 0 then
+        if mods.lilyinno.hasAug(shipManager, "UPG_LILY_BUNKER_FIBER") == 0 then
             shipManager:AddAugmentation("HIDDEN UPG_LILY_BUNKER_FIBER")
         end
 
-        if shipManager:HasAugmentation("UPG_LILY_FIBER_REGEN") > 0 or shipManager:HasAugmentation("EX_LILY_FIBER_REGEN") > 0 then
+        if mods.lilyinno.hasAug(shipManager, "UPG_LILY_FIBER_REGEN") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_FIBER_REGEN") > 0 then
             lily_fiber_liner_system:PartialRepair(4, true)
             if lily_fiber_liner_system:Functioning() then
                 for sys in vter(shipManager.vSystemList) do
@@ -153,8 +150,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
             Hyperspace.playerVariables.lily_fiber_liner = 0
         end
     end
-    aefCache[shipManager.iShipId] = shipManager:HasAugmentation("UPG_LILY_FIBER_AETHER") > 0 or
-    shipManager:HasAugmentation("EX_LILY_FIBER_AETHER") > 0
+
 end)
 
 
@@ -168,7 +164,7 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_BEAM,
             print("roomStatBoostChance", cdamage.roomStatBoostChance)
         end--]]
 
-        if ship:HasSystem(SYS_FIBER) then
+        if mods.lilyinno.hasSystem(ship, SYS_FIBER) then
             local lily_fiber_liner_system = ship:GetSystem(Hyperspace.ShipSystem.NameToSystemId(
                 "lily_fiber_liner"))
             local currentLayers = lily_fiber_liner_system.healthState.first or 0
@@ -180,7 +176,7 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_BEAM,
                 return Defines.Chain.CONTINUE, beamHit
             end
 
-            if ship:HasAugmentation("UPG_LILY_FIBER_PRIORITY") > 0 or ship:HasAugmentation("EX_LILY_FIBER_PRIORITY") > 0 then
+            if mods.lilyinno.hasAug(ship, "UPG_LILY_FIBER_PRIORITY") > 0 or mods.lilyinno.hasAug(ship, "EX_LILY_FIBER_PRIORITY") > 0 then
                 local crewCount = ship:CountCrewShipId(ship.ship:GetSelectedRoomId(location.x, location.y, true), ship.iShipId)
                 if crewCount <= 0 then
                     return Defines.Chain.CONTINUE, beamHit
@@ -189,7 +185,7 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_BEAM,
 
             local maxAbsorb = currentLayers
 
-            if ship:HasAugmentation("UPG_LILY_FIBER_STRONG") > 0 or ship:HasAugmentation("EX_LILY_FIBER_STRONG") > 0 then
+            if mods.lilyinno.hasAug(ship, "UPG_LILY_FIBER_STRONG") > 0 or mods.lilyinno.hasAug(ship, "EX_LILY_FIBER_STRONG") > 0 then
                 maxAbsorb = maxAbsorb * 2
             end
 
@@ -201,7 +197,7 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_BEAM,
                 cdamage = Hyperspace.CustomDamageDefinition()
             end
 
-            if ship:HasAugmentation("UPG_LILY_FIBER_HAZARD") > 0 or ship:HasAugmentation("EX_LILY_FIBER_HAZARD") > 0 then
+            if mods.lilyinno.hasAug(ship, "UPG_LILY_FIBER_HAZARD") > 0 or mods.lilyinno.hasAug(ship, "EX_LILY_FIBER_HAZARD") > 0 then
                 damage.fireChance = math.max(0, damage.fireChance - maxAbsorb)
                 damage.breachChance = math.max(0, damage.breachChance - maxAbsorb)
                 damage.stunChance = math.max(0, damage.stunChance - maxAbsorb)
@@ -243,7 +239,7 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_BEAM,
 
 script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA,
     function(ship, projectile, location, damage, forceHit, shipFriendlyFire)
-        if ship:HasSystem(SYS_FIBER) then
+        if mods.lilyinno.hasSystem(ship, SYS_FIBER) then
             local lily_fiber_liner_system = ship:GetSystem(SYS_FIBER)
 
             local currentLayers = lily_fiber_liner_system.healthState.first or 0
@@ -258,7 +254,7 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA,
                 return Defines.Chain.CONTINUE, forceHit, shipFriendlyFire
             end
 
-            if ship:HasAugmentation("UPG_LILY_FIBER_PRIORITY") > 0 or ship:HasAugmentation("EX_LILY_FIBER_PRIORITY") > 0 then
+            if mods.lilyinno.hasAug(ship, "UPG_LILY_FIBER_PRIORITY") > 0 or mods.lilyinno.hasAug(ship, "EX_LILY_FIBER_PRIORITY") > 0 then
                 local crewCount = ship:CountCrewShipId(ship.ship:GetSelectedRoomId(location.x, location.y, true), ship.iShipId)
                 if crewCount <= 0 then
                     return Defines.Chain.CONTINUE, forceHit, shipFriendlyFire
@@ -267,7 +263,7 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA,
 
             local maxAbsorb = currentLayers
 
-            if ship:HasAugmentation("UPG_LILY_FIBER_STRONG") > 0 or ship:HasAugmentation("EX_LILY_FIBER_STRONG") > 0 then
+            if mods.lilyinno.hasAug(ship, "UPG_LILY_FIBER_STRONG") > 0 or mods.lilyinno.hasAug(ship, "EX_LILY_FIBER_STRONG") > 0 then
                 maxAbsorb = maxAbsorb * 2
             end
 
@@ -276,7 +272,7 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA,
                 cdamage = Hyperspace.CustomDamageDefinition()
             end
 
-            if ship:HasAugmentation("UPG_LILY_FIBER_HAZARD") > 0 or ship:HasAugmentation("EX_LILY_FIBER_HAZARD") > 0 then
+            if mods.lilyinno.hasAug(ship, "UPG_LILY_FIBER_HAZARD") > 0 or mods.lilyinno.hasAug(ship, "EX_LILY_FIBER_HAZARD") > 0 then
                 damage.fireChance = math.max(0, damage.fireChance - maxAbsorb)
                 damage.breachChance = math.max(0, damage.breachChance - maxAbsorb)
                 damage.stunChance = math.max(0, damage.stunChance - maxAbsorb)
@@ -319,7 +315,7 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA,
 script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA_HIT,
     function(ship, projectile, location, damage, shipFriendlyFire)
 
-        if ship:HasSystem(SYS_FIBER) then
+        if mods.lilyinno.hasSystem(ship, SYS_FIBER) then
             local lily_fiber_liner_system = ship:GetSystem(Hyperspace.ShipSystem.NameToSystemId(
                 "lily_fiber_liner"))
             local absorbedDamage = nil
@@ -369,7 +365,7 @@ local function render_fiber_liner_effects(ship, experimental)
     end
 
     local shipManager = Hyperspace.ships(ship.iShipId)
-    if shipManager:HasSystem(SYS_FIBER) then
+    if mods.lilyinno.hasSystem(shipManager, SYS_FIBER) then
         local rooms = ship.vRoomList
 
 
@@ -388,7 +384,7 @@ local function render_fiber_liner_effects(ship, experimental)
 
                 local priorityok = true
 
-                if ship:HasAugmentation("UPG_LILY_FIBER_PRIORITY") > 0 or ship:HasAugmentation("EX_LILY_FIBER_PRIORITY") > 0 then
+                if mods.lilyinno.hasAug(ship, "UPG_LILY_FIBER_PRIORITY") > 0 or mods.lilyinno.hasAug(ship, "EX_LILY_FIBER_PRIORITY") > 0 then
                     local crewCount = shipManager:CountCrewShipId(room.iRoomId, ship.iShipId)
                     if crewCount <= 0 then
                         priorityok = false
@@ -430,7 +426,7 @@ script.on_internal_event(Defines.InternalEvents.CALCULATE_STAT_POST, function(cr
         crew = crew
         ---@type Hyperspace.CrewStat
         stat = stat
-        if crew and (not crew.bOutOfGame) and (crew.currentShipId == 0 or crew.currentShipId == 1) and aefCache[crew.iShipId] then
+        if crew and (not crew.bOutOfGame) and (crew.currentShipId == 0 or crew.currentShipId == 1) and (mods.lilyinno.hasAug(Hyperspace.ships(crew.iShipId), "UPG_LILY_FIBER_AETHER") > 0 or mods.lilyinno.hasAug(Hyperspace.ships(crew.iShipId), "EX_LILY_FIBER_AETHER") > 0) then
 
             if not lily_recursionguard then
                 lily_recursionguard = true
