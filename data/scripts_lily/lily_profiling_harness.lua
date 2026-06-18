@@ -18,12 +18,15 @@ if not mods.lilyinno then mods.lilyinno = {} end
 if not mods.lilyinno.profiler then
     mods.lilyinno.profiler = {
         enabled  = false,
+        sortBy   = "percent",  -- sort key for report: "percent", "total", "calls", "max", "avg", "perframe"
         _records = {},
         _stack   = {},
         _timer   = 0,
         _interval= 5.0,
         _frames  = 0,
         _time_inc= mods.multiverse.time_increment,
+        _onReport= nil,  -- optional callback called at end of report
+        _onReset = nil,  -- optional callback called after reset
     }
 end
 
@@ -59,27 +62,47 @@ function P.report()
         print("[PROFILE] No data collected yet.")
         return
     end
-    print("=== PROFILING REPORT ===")
-    print(string.format("%-24s %8s %12s %12s %10s %16s %12s",
-        "Label", "Calls", "Total(ms)", "Avg(ms)", "Max(ms)", "per frame (ms)", "% total"))
+    -- Compute derived fields and collect into sortable array
+    local list = {}
     for label, rec in pairs(P._records) do
         local totalMs = rec.total * 1000
         local avgMs   = (rec.total / rec.calls) * 1000
         local maxMs   = rec.max * 1000
         local perframe = (rec.total / P._frames) * 1000
-        local percent   = (rec.total / P._timer) * 100
+        local percent  = (rec.total / P._timer) * 100
+        list[#list+1] = {
+            label = label,
+            calls = rec.calls,
+            total = totalMs,
+            avg   = avgMs,
+            max   = maxMs,
+            perframe = perframe,
+            percent  = percent,
+        }
+    end
+    -- Sort by configured key (default: percent), descending
+    local sortKey = P.sortBy or "percent"
+    table.sort(list, function(a, b)
+        return (a[sortKey] or 0) > (b[sortKey] or 0)
+    end)
+    print("=== PROFILING REPORT ===")
+    print(string.format("%-24s %8s %12s %12s %10s %16s %12s",
+        "Label", "Calls", "Total(ms)", "Avg(ms)", "Max(ms)", "per frame (ms)", "% total"))
+    for _, e in ipairs(list) do
         print(string.format("%-24s %8d %12.3f %12.3f %10.3f, %10.3f, %14.3f",
-            label, rec.calls, totalMs, avgMs, maxMs, perframe, percent))
-        end
+            e.label, e.calls, e.total, e.avg, e.max, e.perframe, e.percent))
+    end
     print(string.format("%16s %8d \n%16s %10.2f \n%16s %10.2f \n%16s %10.2f ms",
     "TICKS: ", P._frames, "TIME: ", P._timer, "AVG FPS: ", P._frames / P._timer, "AVG FRAME TIME: ", 1000 * P._timer / P._frames))
     print("=== END REPORT ===")
+    if P._onReport then P._onReport() end
 end
 
 function P.reset()
     P._records = {}
     P._timer = 0
     P._frames = 0
+    if P._onReset then P._onReset() end
 end
 
 function P.tick()

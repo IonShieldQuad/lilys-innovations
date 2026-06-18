@@ -481,17 +481,17 @@ script.on_internal_event(Defines.InternalEvents.CALCULATE_STAT_POST, function(cr
         if crew and (not crew.bOutOfGame) and (crew.currentShipId == 0 or crew.currentShipId == 1) and bracersRoomCache[crew.currentShipId] >= 0 then
 
             if bracersRoomCache[crew.currentShipId] == crew.iRoomId then
-                if stat == Hyperspace.CrewStat.REPAIR_SPEED_MULTIPLIER and (not (mods.lilyinno.hasAug(Hyperspace.ships(crew.currentShipId), "BOON_LILY_SYSTEM_BRACERS") > 0) or crew.currentShipId == 1) then
+                if stat == Hyperspace.CrewStat.REPAIR_SPEED_MULTIPLIER and (not (mods.lilyinno.hasAugById(crew.currentShipId, "BOON_LILY_SYSTEM_BRACERS") > 0) or crew.currentShipId == 1) then
                     amount = amount * 0.5
                 end
-                if stat == Hyperspace.CrewStat.FIRE_REPAIR_MULTIPLIER and (not (mods.lilyinno.hasAug(Hyperspace.ships(crew.currentShipId), "BOON_LILY_SYSTEM_BRACERS") > 0) or crew.currentShipId == 1) then
+                if stat == Hyperspace.CrewStat.FIRE_REPAIR_MULTIPLIER and (not (mods.lilyinno.hasAugById(crew.currentShipId, "BOON_LILY_SYSTEM_BRACERS") > 0) or crew.currentShipId == 1) then
                     amount = amount * 2
                 end
                 if stat == Hyperspace.CrewStat.SABOTAGE_SPEED_MULTIPLIER then
                     amount = amount * 0.5
                 end
             end
-            if mods.lilyinno.hasAug(Hyperspace.ships(crew.currentShipId), "UPG_LILY_BRACERS_AETHER") > 0 or mods.lilyinno.hasAug(Hyperspace.ships(crew.currentShipId), "EX_LILY_BRACERS_AETHER") > 0 and crew.currentShipId ~= crew.iShipId then
+            if mods.lilyinno.hasAugById(crew.currentShipId, "UPG_LILY_BRACERS_AETHER") > 0 or mods.lilyinno.hasAugById(crew.currentShipId, "EX_LILY_BRACERS_AETHER") > 0 and crew.currentShipId ~= crew.iShipId then
                 if stat == Hyperspace.CrewStat.SABOTAGE_SPEED_MULTIPLIER or stat == Hyperspace.CrewStat.TRUE_HEAL_AMOUNT then
 
                     local crewRoom = crew.iRoomId

@@ -426,26 +426,28 @@ script.on_internal_event(Defines.InternalEvents.CALCULATE_STAT_POST, function(cr
         crew = crew
         ---@type Hyperspace.CrewStat
         stat = stat
-        if crew and (not crew.bOutOfGame) and (crew.currentShipId == 0 or crew.currentShipId == 1) and (mods.lilyinno.hasAug(Hyperspace.ships(crew.iShipId), "UPG_LILY_FIBER_AETHER") > 0 or mods.lilyinno.hasAug(Hyperspace.ships(crew.iShipId), "EX_LILY_FIBER_AETHER") > 0) then
+        if crew and (not crew.bOutOfGame) and (crew.currentShipId == 0 or crew.currentShipId == 1) then
+            if mods.lilyinno.hasAugById(crew.iShipId, "UPG_LILY_FIBER_AETHER") > 0 or mods.lilyinno.hasAugById(crew.iShipId, "EX_LILY_FIBER_AETHER") > 0 then
 
-            if not lily_recursionguard then
-                lily_recursionguard = true
-                local power, unused = crew.extend:CalculateStat(Hyperspace.CrewStat.BONUS_POWER)
-                if power and power > 0.5 then
-                    if stat == Hyperspace.CrewStat.DAMAGE_MULTIPLIER then
-                        amount = amount * 1.3
+                if not lily_recursionguard then
+                    lily_recursionguard = true
+                    local power, unused = crew.extend:CalculateStat(Hyperspace.CrewStat.BONUS_POWER)
+                    if power and power > 0.5 then
+                        if stat == Hyperspace.CrewStat.DAMAGE_MULTIPLIER then
+                            amount = amount * 1.3
+                        end
+                        if stat == Hyperspace.CrewStat.SABOTAGE_SPEED_MULTIPLIER then
+                            amount = amount * 1.3
+                        end
+                        if stat == Hyperspace.CrewStat.DAMAGE_ENEMIES_AMOUNT then
+                            amount = amount * 1.3
+                        end
+                        if stat == Hyperspace.CrewStat.REPAIR_SPEED_MULTIPLIER then
+                            amount = amount * 1.3
+                        end
                     end
-                    if stat == Hyperspace.CrewStat.SABOTAGE_SPEED_MULTIPLIER then
-                        amount = amount * 1.3
-                    end
-                    if stat == Hyperspace.CrewStat.DAMAGE_ENEMIES_AMOUNT then
-                        amount = amount * 1.3
-                    end
-                    if stat == Hyperspace.CrewStat.REPAIR_SPEED_MULTIPLIER then
-                        amount = amount * 1.3
-                    end
+                    lily_recursionguard = false
                 end
-                lily_recursionguard = false
             end
         end
     end

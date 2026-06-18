@@ -1867,7 +1867,7 @@ script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function
             if augment == "ION_ARMOR" and otherShipManager:GetSystem(SYS_ECM):Functioning() and (mods.lilyinno.hasAug(otherShipManager, "UPG_LILY_ECM_ELECTRO_FIELD") > 0 or mods.lilyinno.hasAug(otherShipManager, "EX_LILY_ECM_ELECTRO_FIELD") > 0) then
                 value = value - 0.5
             end
-            if augment == "ION_ARMOR" and mods.lilyinno.hasAug(Hyperspace.ships(1 - shipManager.iShipId), "AUG_LILY_ULTRA_ECM") > 0 then
+            if augment == "ION_ARMOR" and mods.lilyinno.hasAug(otherShipManager, "AUG_LILY_ULTRA_ECM") > 0 then
                 value = value - 0.5
             end
 
@@ -1918,21 +1918,23 @@ script.on_internal_event(Defines.InternalEvents.CALCULATE_STAT_POST, function(cr
     mods.lilyinno.profiler.enter("ecm_calc_stat")
     ---@cast crew Hyperspace.CrewMember
     ---@cast stat Hyperspace.CrewStat
-    if crew:IsDrone() and crew.iShipId ~= crew.currentShipId and mods.lilyinno.checkStartOK() and ((statesCache[crew.currentShipId] and statesCache[crew.currentShipId].offdrones and statesCache[crew.currentShipId].offdrones > 0) or mods.lilyinno.hasAug(Hyperspace.ships(crew.currentShipId), "AUG_LILY_ULTRA_ECM") > 0) then
-        if stat == Hyperspace.CrewStat.NO_AI then
-            value = true
-        elseif stat == Hyperspace.CrewStat.CONTROLLABLE then
-            value = false
-        elseif stat == Hyperspace.CrewStat.CAN_FIGHT then
-            value = false
-        elseif stat == Hyperspace.CrewStat.CAN_MOVE then
-            value = false
-        elseif stat == Hyperspace.CrewStat.CAN_SABOTAGE then
-            value = false
-        elseif stat == Hyperspace.CrewStat.CAN_REPAIR then
-            value = false
-        elseif stat == Hyperspace.CrewStat.SILENCED then
-            value = true
+    if crew:IsDrone() and crew.iShipId ~= crew.currentShipId and mods.lilyinno.checkStartOK() then
+        if (statesCache[crew.currentShipId] and statesCache[crew.currentShipId].offdrones and statesCache[crew.currentShipId].offdrones > 0) or mods.lilyinno.hasAugById(crew.currentShipId, "AUG_LILY_ULTRA_ECM") > 0 then
+            if stat == Hyperspace.CrewStat.NO_AI then
+                value = true
+            elseif stat == Hyperspace.CrewStat.CONTROLLABLE then
+                value = false
+            elseif stat == Hyperspace.CrewStat.CAN_FIGHT then
+                value = false
+            elseif stat == Hyperspace.CrewStat.CAN_MOVE then
+                value = false
+            elseif stat == Hyperspace.CrewStat.CAN_SABOTAGE then
+                value = false
+            elseif stat == Hyperspace.CrewStat.CAN_REPAIR then
+                value = false
+            elseif stat == Hyperspace.CrewStat.SILENCED then
+                value = true
+            end
         end
     end
     mods.lilyinno.profiler.exit("ecm_calc_stat")
@@ -1947,7 +1949,7 @@ script.on_internal_event(Defines.InternalEvents.PROJECTILE_FIRE, function(projec
             if mods.lilyinno.hasSystem(otherShipManager, SYS_ECM) and otherShipManager:GetSystem(SYS_ECM):Functioning() and (mods.lilyinno.hasAug(otherShipManager, "UPG_LILY_ECM_JAMMER_FIELD") > 0 or mods.lilyinno.hasAug(otherShipManager, "EX_LILY_ECM_JAMMER_FIELD") > 0) then
                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod - 10
             end
-            if mods.lilyinno.hasSystem(otherShipManager, SYS_ECM) and (mods.lilyinno.hasAug(Hyperspace.ships(1 - shipManager.iShipId), "AUG_LILY_ULTRA_ECM") > 0) then
+            if mods.lilyinno.hasSystem(otherShipManager, SYS_ECM) and (mods.lilyinno.hasAug(otherShipManager, "AUG_LILY_ULTRA_ECM") > 0) then
                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod - 15
             end
 
@@ -1979,7 +1981,7 @@ script.on_internal_event(Defines.InternalEvents.DRONE_FIRE, function(projectile,
             if mods.lilyinno.hasSystem(otherShipManager, SYS_ECM) and otherShipManager:GetSystem(SYS_ECM):Functioning() and (mods.lilyinno.hasAug(otherShipManager, "UPG_LILY_ECM_JAMMER_FIELD") > 0 or mods.lilyinno.hasAug(otherShipManager, "EX_LILY_ECM_JAMMER_FIELD") > 0) then
                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod - 10
             end
-            if mods.lilyinno.hasSystem(otherShipManager, SYS_ECM) and (mods.lilyinno.hasAug(Hyperspace.ships(1 - shipManager.iShipId), "AUG_LILY_ULTRA_ECM") > 0) then
+            if mods.lilyinno.hasSystem(otherShipManager, SYS_ECM) and (mods.lilyinno.hasAug(otherShipManager, "AUG_LILY_ULTRA_ECM") > 0) then
                 projectile.extend.customDamage.accuracyMod = projectile.extend.customDamage.accuracyMod - 15
             end
 
