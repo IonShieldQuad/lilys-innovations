@@ -521,6 +521,29 @@ systemsToAppend["lily_ecm_suite"] = {
     }
 }
 
+systemsToAppend["lily_aux_reactor"] = {
+    attributes = { power = 2, start = "false" },
+    manning = false,
+    -- image_list = {
+    --     { room_image = "room_lily_aux_reactor", w = 2, h = 2, top = "00", bottom = "00", left = "00", right = "00" },
+    --     { room_image = "room_lily_aux_reactor_2", w = 2, h = 1, top = "00", bottom = "00", left = "0", right = "0" },
+    --     { room_image = "room_lily_aux_reactor_3", w = 1, h = 2, top = "0", bottom = "0", left = "00", right = "00" },
+    --     { room_image = "room_lily_aux_reactor_4", w = 1, h = 1, top = "0", bottom = "0", left = "0", right = "0" },
+    --     { room_image = "room_lily_aux_reactor_5", w = 2, h = 2, top = "00", bottom = "00", left = "00", right = "00" },
+    --     { room_image = "room_lily_aux_reactor_6", w = 2, h = 2, top = "00", bottom = "00", left = "00", right = "00" },
+    --     { room_image = "room_lily_aux_reactor_7", w = 2, h = 2, top = "00", bottom = "00", left = "00", right = "00" },
+    --     { room_image = "room_lily_aux_reactor_8", w = 2, h = 2, top = "00", bottom = "00", left = "00", right = "00" },
+    --     { room_image = "room_lily_aux_reactor_9", w = 2, h = 1, top = "00", bottom = "00", left = "0", right = "0" },
+    --     { room_image = "room_lily_aux_reactor_10", w = 2, h = 1, top = "00", bottom = "00", left = "0", right = "0" },
+    --     { room_image = "room_lily_aux_reactor_11", w = 1, h = 2, top = "0", bottom = "0", left = "00", right = "00" },
+    --     { room_image = "room_lily_aux_reactor_12", w = 1, h = 2, top = "0", bottom = "0", left = "00", right = "00" },
+    --     { room_image = "room_lily_aux_reactor_13", w = 1, h = 1, top = "0", bottom = "0", left = "0", right = "0" },
+    --     { room_image = "room_lily_aux_reactor_14", w = 1, h = 1, top = "0", bottom = "0", left = "0", right = "0" },
+    --     { room_image = "room_lily_aux_reactor_15", w = 1, h = 1, top = "0", bottom = "0", left = "0", right = "0" },
+    --     { room_image = "room_lily_aux_reactor_16", w = 1, h = 1, top = "0", bottom = "0", left = "0", right = "0" },
+    -- }
+}
+
 runSystemsAppend()
 
 

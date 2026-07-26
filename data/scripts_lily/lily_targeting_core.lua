@@ -1054,18 +1054,15 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
 end, 128)
 
 script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function(shipManager, augment, value)
-    mods.lilyinno.profiler.enter("tgt_aug_val")
-    if shipManager and mods.lilyinno.hasAug(shipManager, "UPG_LILY_TARGETING_RELOAD") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_TARGETING_RELOAD") > 0 then
+    if shipManager and augment == "AUTO_COOLDOWN" and (mods.lilyinno.hasAug(shipManager, "UPG_LILY_TARGETING_RELOAD") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_TARGETING_RELOAD") > 0) then
+        mods.lilyinno.profiler.enter("tgt_aug_val")
         local sys = shipManager:GetSystem(SYS_TGT)
-
         if sys then
             local level = getEffectiveTargetingLevel(sys)
-            if augment == "AUTO_COOLDOWN" then
-                value = value + level * 0.05
-            end
+            value = value + level * 0.05
         end
+        mods.lilyinno.profiler.exit("tgt_aug_val")
     end
-    mods.lilyinno.profiler.exit("tgt_aug_val")
     return Defines.Chain.CONTINUE, value
 end)
 

@@ -13,6 +13,9 @@
 <text name="tooltip_lily_targeting_core_enemy">Dedicated Targeting Core: Marks rooms on your ship. Marked rooms are more likely to be targeted, and projectiles aimed at them have bonus accuracy.</text>
 <text name="tooltip_lily_ecm_suite">ECM Suite: Projects disruption signals that can affect enemy drones, missiles and systems.</text>
 <text name="tooltip_lily_ecm_suite_enemy">ECM Suite: Projects disruption signals that can affect your drones, missiles and systems.</text>
+<text name="tooltip_lily_aux_reactor">Aux. Reactor: Generates power to systems in excess of what regular reacor provides. Dangerous when damaged.</text>
+<text name="tooltip_lily_aux_reactor_enemy">Aux. Reactor: Generates power to systems in excess of what regular reacor provides. Dangerous when damaged.</text>
+
 
 <text name="tooltip_lily_system_disabled">Disabled.</text>
 

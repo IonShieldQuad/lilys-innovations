@@ -29,6 +29,7 @@
     <name>lily_fiber_liner</name>
     <name>lily_targeting_core</name>
     <name>lily_ecm_suite</name>
+    <name>lily_aux_reactor</name>
 </blueprintList>
     
 </FTL>

@@ -70,6 +70,26 @@ When the enemy is cloaked, the bonus accuracy provided by the system is doubled,
 </systemBlueprint>
 
 
+<systemBlueprint name="lily_aux_reactor">
+    <type>battery</type>
+    <title>Aux. Compact Reactor</title>
+    <desc>An extra reactor installed to supplement the main one — powerful, but less stable. Produces power from a water/heat/fission cycle. 4 output cables route power to ship systems. Heat zones: Stall (blue), Heating (yellow), Nominal (green), Warning (orange), Danger (red), Meltdown (black). Radiation hazard when damaged. Melts down at extreme heat. Must be fully repaired to restart after meltdown.</desc>
+    <startPower>2</startPower>
+    <maxPower>8</maxPower>
+    <rarity>2</rarity>
+    <upgradeCost>
+        <level>25</level>
+        <level>30</level>
+        <level>35</level>
+        <level>40</level>
+        <level>50</level>
+        <level>60</level>
+        <level>70</level>
+    </upgradeCost>
+    <cost>80</cost>
+</systemBlueprint>
+
+
 <systemBlueprint name="lily_infusion_bay">
     <type>medbay</type>
     <title>Infusion Bay</title>
@@ -275,6 +295,74 @@ When the enemy is cloaked, the bonus accuracy provided by the system is doubled,
     <cost>10</cost>
     <rarity>0</rarity>
     <stackable>true</stackable>
+</augBlueprint>
+
+<augBlueprint name="UPG_LILY_REACTOR_COOLRUNNING">
+    <title>Cool Running</title>
+    <desc>YOU SHOULD NEVER SEE THIS</desc>
+    <cost>0</cost>
+    <rarity>0</rarity>
+    <stackable>false</stackable>
+</augBlueprint>
+<augBlueprint name="EX_LILY_REACTOR_COOLRUNNING">
+    <title>Cool Running [X]</title>
+    <desc>Shifts reactor ramp-up curve so nominal power can be achieved at lower temperatures, making the reactor safer to start. Overdrive mode is replaced with Underdrive, which keeps heat in the yellow zone.
+    
+        [X] - As an external system upgrade, this augment will provide its normal effect but take up an augment slot. Can be converted for free to the internal version under the internal upgrade menu, in the On-board Tech category.</desc>
+    <cost>35</cost>
+    <rarity>0</rarity>
+    <stackable>false</stackable>
+</augBlueprint>
+
+<augBlueprint name="UPG_LILY_REACTOR_CASING">
+    <title>Reinforced Casing</title>
+    <desc>YOU SHOULD NEVER SEE THIS</desc>
+    <cost>0</cost>
+    <rarity>0</rarity>
+    <stackable>false</stackable>
+</augBlueprint>
+<augBlueprint name="EX_LILY_REACTOR_CASING">
+    <title>Reinforced Casing [X]</title>
+    <desc>Provides the reactor with +30% system damage resist chance and reduces sabotage damage by 50%.
+    
+        [X] - As an external system upgrade, this augment will provide its normal effect but take up an augment slot. Can be converted for free to the internal version under the internal upgrade menu, in the On-board Tech category.</desc>
+    <cost>40</cost>
+    <rarity>0</rarity>
+    <stackable>false</stackable>
+</augBlueprint>
+
+<augBlueprint name="UPG_LILY_REACTOR_CONTAINMENT">
+    <title>Containment Protocols</title>
+    <desc>YOU SHOULD NEVER SEE THIS</desc>
+    <cost>0</cost>
+    <rarity>0</rarity>
+    <stackable>false</stackable>
+</augBlueprint>
+<augBlueprint name="EX_LILY_REACTOR_CONTAINMENT">
+    <title>Containment Protocols [X]</title>
+    <desc>Reduces fire start chance in the reactor room by 60% and crew radiation damage by 50%.
+    
+        [X] - As an external system upgrade, this augment will provide its normal effect but take up an augment slot. Can be converted for free to the internal version under the internal upgrade menu, in the On-board Tech category.</desc>
+    <cost>30</cost>
+    <rarity>0</rarity>
+    <stackable>false</stackable>
+</augBlueprint>
+
+<augBlueprint name="UPG_LILY_REACTOR_HEATSINKS">
+    <title>Extra Heatsinks</title>
+    <desc>YOU SHOULD NEVER SEE THIS</desc>
+    <cost>0</cost>
+    <rarity>0</rarity>
+    <stackable>false</stackable>
+</augBlueprint>
+<augBlueprint name="EX_LILY_REACTOR_HEATSINKS">
+    <title>Extra Heatsinks [X]</title>
+    <desc>Increases heatsink capacity by 10 and cooling rate by 2, helping the reactor shed heat more effectively when above nominal temperature.
+    
+        [X] - As an external system upgrade, this augment will provide its normal effect but take up an augment slot. Can be converted for free to the internal version under the internal upgrade menu, in the On-board Tech category.</desc>
+    <cost>25</cost>
+    <rarity>0</rarity>
+    <stackable>false</stackable>
 </augBlueprint>
 
 <augBlueprint name="UPG_LILY_DOORS_FAILSAFE">

@@ -357,7 +357,8 @@ end)
 
 
 script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function(ship, augment, value)
-    mods.lilyinno.profiler.enter("abl_aug_val")
+    if augment == "ION_ARMOR" or augment == "ROCK_ARMOR" or augment == "SYSTEM_CASING" then
+        mods.lilyinno.profiler.enter("abl_aug_val")
 
     if augment == "ION_ARMOR" then
         if mods.lilyinno.hasSystem(ship, SYS_ABL) then
@@ -386,7 +387,8 @@ script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function
     end
 
 
-    mods.lilyinno.profiler.exit("abl_aug_val")
+        mods.lilyinno.profiler.exit("abl_aug_val")
+    end
     return Defines.Chain.CONTINUE, value
 end)
 

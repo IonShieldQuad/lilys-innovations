@@ -325,22 +325,19 @@ end)
 
 
 script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function(shipManager, augment, value)
-    mods.lilyinno.profiler.enter("aug_aug_val")
-    if shipManager and (mods.lilyinno.hasAug(shipManager, "UPG_LILY_BATTERY_SURGE_OVERDRIVE") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_BATTERY_SURGE_OVERDRIVE") > 0) then
+    if shipManager and (augment == "AUTO_COOLDOWN" or augment == "SHIELD_RECHARGE") and (mods.lilyinno.hasAug(shipManager, "UPG_LILY_BATTERY_SURGE_OVERDRIVE") > 0 or mods.lilyinno.hasAug(shipManager, "EX_LILY_BATTERY_SURGE_OVERDRIVE") > 0) then
+        mods.lilyinno.profiler.enter("aug_aug_val")
         local battery = shipManager.batterySystem
-
         if battery and battery.bTurnedOn then
             local level = battery.healthState.first
             if augment == "AUTO_COOLDOWN" then
                 value = value + level * 0.075
-            end
-            if augment == "SHIELD_RECHARGE" then
+            else
                 value = value + level * 0.15
             end
         end
-
+        mods.lilyinno.profiler.exit("aug_aug_val")
     end
-    mods.lilyinno.profiler.exit("aug_aug_val")
     return Defines.Chain.CONTINUE, value
 end)
 

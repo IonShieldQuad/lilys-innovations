@@ -1844,8 +1844,8 @@ end)
 
 
 script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function(shipManager, augment, value)
-    mods.lilyinno.profiler.enter("ecm_aug_val")
     if augment == "SHIELD_RECHARGE" or augment == "AUTO_COOLDOWN" or augment == "ION_ARMOR" then
+        mods.lilyinno.profiler.enter("ecm_aug_val")
 
         local otherShipManager = shipManager ~= nil and Hyperspace.ships(1 - shipManager.iShipId) or nil
 
@@ -1908,8 +1908,8 @@ script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function
             end
 
         end
+        mods.lilyinno.profiler.exit("ecm_aug_val")
     end
-    mods.lilyinno.profiler.exit("ecm_aug_val")
     return Defines.Chain.CONTINUE, value
 end)
 
