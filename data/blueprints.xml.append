@@ -102,7 +102,7 @@ When the enemy is cloaked, the bonus accuracy provided by the system is doubled,
         <level>55</level>
         <level>200</level>
     </upgradeCost>
-    <cost>55</cost>
+    <cost>45</cost>
 </systemBlueprint>
 
 <systemBlueprint name="lily_ecm_suite">
@@ -1506,13 +1506,13 @@ Core overclock and Parallel processing are mutually exclusive
     <iconImage>flak</iconImage>
 </weaponBlueprint>
 
-<mod:findLike type="shipBlueprint">
+<!--mod:findLike type="shipBlueprint">
     <mod:findLike type="systemList">
         <mod:findLike type="battery">
             <mod:setAttributes max="4"/>
         </mod:findLike>
     </mod:findLike>
-</mod:findLike>
+</mod:findLike-->
 
 
 </FTL>

@@ -94,6 +94,9 @@ loadComplete[1] = false
 
 local WATER_PUMP_RATE        = 1.0
 local MAX_WATER              = 100
+local WATER_BOILOFF_RATE     = 1.0
+local WATER_FEEDBACK_RANGE   = 2.0
+local PUMP_STALL_DURATION    = 3.0
 
 local MAX_FISSION            = 100
 local HEAT_FISSION_FEEDBACK  = 0.06
@@ -1281,6 +1284,7 @@ local function reactor_ship_loop(shipManager)
             state.water = 0
             state.heat = 0
             state.fission = 0
+            state.pumpStalled = nil
         else
             if heat > STALL_TEMP then
                 local activity = ((fission / 100) ^ 1.5) * (1 - (health / maxHealth))
@@ -1302,10 +1306,36 @@ local function reactor_ship_loop(shipManager)
     end
 
     -- ===== WATER =====
-    local pumpDelta = pwr * dt * WATER_PUMP_RATE
-    water = clamp(water + pumpDelta, 0, MAX_WATER)
+    local waterBeforePump = water
+
+    if not state.pumpStalled then
+        local pumpDelta = pwr * dt * WATER_PUMP_RATE
+        water = clamp(water + pumpDelta, 0, MAX_WATER)
+
+        if waterBeforePump <= 0 and pumpDelta > 0 and heat > WARNING_LIMIT then
+            local dmg = Hyperspace.Damage()
+            dmg.iDamage = 3
+            dmg.iSystemDamage = 3
+            dmg.iPersDamage = 2
+            shipManager:DamageArea(shipManager:GetRoomCenter(reactor.roomId), dmg, true)
+            water = 0
+            state.pumpStalled = PUMP_STALL_DURATION
+        end
+    else
+        state.pumpStalled = state.pumpStalled - dt
+        if state.pumpStalled <= 0 then state.pumpStalled = nil end
+    end
+
+    if water > 0 and heat > STALL_TEMP then
+        local boiloffAmount = WATER_BOILOFF_RATE * ((heat - STALL_TEMP) / (MELTDOWN_TEMP - STALL_TEMP)) * dt
+        if boiloffAmount > 0 then
+            water = math.max(0, water - boiloffAmount)
+            heat = heat - boiloffAmount * 1.0
+        end
+    end
 
     -- ===== FISSION =====
+    local waterFeedback = 1.0 + (1 - water / MAX_WATER) * WATER_FEEDBACK_RANGE
     local setpoint = getSetpoint(mode, shipManager)
     local integral = state.pidIntegral or 0
     local prevError = state.pidPrevError or 0
@@ -1315,7 +1345,7 @@ local function reactor_ship_loop(shipManager)
     state.pidIntegral = newIntegral
     state.pidPrevError = error
 
-    local heatFeedback = spow(heat - NOMINAL_TEMP, HEAT_FISSION_FEEDBACK_POW) * HEAT_FISSION_FEEDBACK
+    local heatFeedback = waterFeedback * spow(heat - NOMINAL_TEMP, HEAT_FISSION_FEEDBACK_POW) * HEAT_FISSION_FEEDBACK
     heatFeedback = math.max(heatFeedback, 0.5 - MAX_FISSION_ACCEL)
     -- Soft cap: normal and shutdown modes try to stay below 80% fission
     -- (overdrive + heat-feedback can still push past)
@@ -1456,7 +1486,7 @@ end)
 -- ROOM GRAPHICS RENDER (below crew)
 -- ============================================================
 
-script.on_render_event(Defines.RenderEvents.SHIP_FLOOR, function() end, function(ship)
+script.on_render_event(Defines.RenderEvents.SHIP_BREACHES, function() end, function(ship)
     local shipManager = Hyperspace.ships(ship.iShipId)
     if not shipManager then return end
     if not mods.lilyinno.hasSystem(shipManager, SYS_REACTOR) then return end
