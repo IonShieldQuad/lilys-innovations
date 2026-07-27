@@ -198,4 +198,11 @@
     <time>1.0</time>
 </anim>
 
+<animSheet name="lily_aux_reactor_explosion" w="3465" h="315" fw="315" fh="315">misc/lily_compact_reactor_supercritical_explosion_orange.png</animSheet>
+<anim name="lily_aux_reactor_explosion">
+    <sheet>lily_aux_reactor_explosion</sheet>
+    <desc length="11" x="0" y="0"/>
+    <time>0.8</time>
+</anim>
+
 </FTL>

@@ -148,6 +148,24 @@ You notice an input interface located below the poster, which has already recogn
                 </event>
             </choice>
 
+            <choice req="lily_aux_reactor" lvl="0" max_lvl="0" hidden="true">
+                <text>(No Aux. Reactor) Install Compact Aux. Reactor System.</text>
+                <event>
+                    <text>You prompt the terminal to install the new system on you ship.
+"Acknowledged. The work on your ship will begin shortly..."</text>
+                    <choice hidden="true">
+                        <text>Continue...</text>
+                        <event>
+                            <text>The system begins to work on refitting your ship, and shortly finishes.
+"The established work quota: Done. Pleasure doing business with you." </text>
+                            <system name="lily_aux_reactor"/>
+                            <modifyPursuit amount="1"/>
+                            <variable name="lilyinno_promo_used" op="set" value="1"/>
+                        </event>
+                    </choice>
+                </event>
+            </choice>
+
 
             <choice hidden="true">
                 <text>Nevermind...</text>

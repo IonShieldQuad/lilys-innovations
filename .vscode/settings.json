@@ -13,5 +13,8 @@
     ],
     "Lua.runtime.version": "Lua 5.3",
     "Lua.hover.expandAlias": false,
-    "Lua.workspace.checkThirdParty": false
+    "Lua.workspace.checkThirdParty": false,
+    "Lua.diagnostics.disable": [
+        "unused-function"
+    ]
 }

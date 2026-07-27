@@ -35,4 +35,7 @@
 <lily_ecm_suite_power_down_1 volume="1">effects_lily/ecm_suite_power_down_1.wav</lily_ecm_suite_power_down_1>
 <lily_ecm_suite_power_down_2 volume="1">effects_lily/ecm_suite_power_down_2.wav</lily_ecm_suite_power_down_2>
 <lily_ecm_suite_power_down_3 volume="1">effects_lily/ecm_suite_power_down_3.wav</lily_ecm_suite_power_down_3>
+
+<lily_aux_reactor_connect volume="3">effects_lily/aux_reactor_connect.wav</lily_aux_reactor_connect>
+<lily_aux_reactor_shockwave volume="5">effects_lily/shockwave.wav</lily_aux_reactor_shockwave>
 </FTL>
