@@ -157,7 +157,11 @@ local function runSystemsAppend()
                     end
                     -- append new systems
                     --print("searching ship:"..shipName)
-                    for system, sysInfo in pairs(systemsToAppend) do
+                    local sysKeys = {}
+                    for k in pairs(systemsToAppend) do sysKeys[#sysKeys + 1] = k end
+                    table.sort(sysKeys)
+                    for _, system in ipairs(sysKeys) do
+                        local sysInfo = systemsToAppend[system]
                         local hasSystem = false
                         local targetRoom = nil
                         local targetRoomSlot = nil

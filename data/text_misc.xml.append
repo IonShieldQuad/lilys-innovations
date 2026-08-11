@@ -14,6 +14,8 @@
 <text name="lily_targeting_core_installed">Dedicated Targeting Core System installed</text>
 <text name="lily_ecm_suite">ECM Suite</text>
 <text name="lily_ecm_suite_installed">ECM Suite System installed</text>
+<text name="lily_aux_reactor">Aux. Compact Reactor</text>
+<text name="lily_aux_reactor_installed">Aux. Compact Reactor System installed</text>
 
 
 <text name="lily_eventtext_medbay1">Medbay</text>

@@ -1,5 +1,3 @@
-
--- Aux. Compact Reactor — refactored to match system conventions
 local userdata_table = mods.multiverse.userdata_table
 local time_increment = mods.multiverse.time_increment
 local vter = mods.multiverse.vter
@@ -99,7 +97,7 @@ local PUMP_STALL_DURATION    = 3.0
 
 local MAX_FISSION            = 100000
 local MIN_FISSION            = 0.1
-local FISSION_DANGER         = 3000
+local FISSION_DANGER         = 5000
 local MAX_FISSION_REAL       = 2000000
 local FISSION_RATE           = 1.0
 
@@ -113,9 +111,12 @@ local ROD_SPEED_COEFF        = 0.005
 local ROD_GAINS_AUTO = { kp = 1.0, ki = 0.2, kd = 0.1, maxUp = 15, maxDown = 25 }
 local ROD_GAINS_MANUAL = { kp = 3.0, ki = 1.0, kd = 0.5, maxUp = 40, maxDown = 80 }
 
+local FISSION_GAINS_AUTO = { kp = 0.1 }
+local CRIT_GAINS_AUTO = { kp = 0.2, kd = 0.5 }
+
 local HEAT_PER_FISSION       = 0.01
-local PASSIVE_COOLING_RATE   = 0.01
-local COOLING_EXPONENT       = 0.9
+local PASSIVE_COOLING_RATE   = 0.001
+local COOLING_EXPONENT       = 1.3
 local WATER_PER_POWER_UNIT   = 0.25
 local HEAT_PER_POWER_UNIT    = 0.95
 
@@ -128,6 +129,35 @@ local DANGER_LIMIT      = 1400
 local MELTDOWN_TEMP     = 1400
 local MAX_HEAT_SOFT     = 3000
 
+local HEAT_AUTO_SETPOINT = (NOMINAL_LIMIT + NOMINAL_TEMP) / 2
+
+-- Xenon poisoning
+local XENON_MAX             = 100
+local XENON_PRODUCTION      = 0.10
+local XENON_DECAY           = 0.05
+local XENON_BURN_RATE       = 0.05
+local XENON_CRIT_PENALTY    = 0.006
+local XENON_HEAT_THRESH     = (NOMINAL_LIMIT + WARNING_LIMIT) / 2
+
+-- Random fluctuations
+local FLUCTUATION_AMOUNT    = 0.015
+local FLUCTUATION_SMOOTH    = 0.5
+local HEAT_FLUCT_AMPLITUDE  = 0.20
+local HEAT_FLUCT_WAVES_N    = 5
+local HEAT_FLUCT_MIN_PERIOD = 12
+local HEAT_FLUCT_MAX_PERIOD = 200
+local HEAT_FLUCT_MIN_LFO    = 60
+local HEAT_FLUCT_MAX_LFO    = 300
+
+-- Damage/impact effects
+local HIT_ROD_JOSTLE        = 20
+local HIT_ROD_TARGET_JUMP   = 30
+local HIT_HEAT_SPIKE        = 150
+local HIT_WATER_LOSS        = 15
+local HIT_PID_JITTER_TIME   = 3.0
+local SHIP_HIT_ROD_JOSTLE   = 8
+local SHIP_HIT_PID_JITTER   = 1.0
+
 local POWER_PER_LEVEL  = 2
 
 local RADIATION_CREW_DMG    = 45.0
@@ -135,7 +165,7 @@ local SELF_DEGRADE_RATE     = 0.5
 local OVERHEAT_DEGRADE_RATE = 0.2
 local OVERHEAT_FIRE_RATE    = 10.0
 local BROKEN_COOLING_RATE  = 3.0
-local EXPLOSION_THRESHOLD   = 700
+local EXPLOSION_THRESHOLD   = 200
 
 local HS_COOLING_RATE   = 1.5
 local HS_SATURATION     = 20
@@ -430,7 +460,7 @@ end
 
 local function triggerExplosion(shipManager, fission, heat, roomId)
     if not roomId or roomId < 0 then return end
-    local intensity = clamp(fission / MAX_FISSION + heat / MAX_HEAT_SOFT, 0.5, 2)
+    local intensity = 1.5 * clamp(fission / MAX_FISSION + heat / MAX_HEAT_SOFT, 0.5, 2)
     local hullDmg = math.min(8, 1 + math.floor(intensity * 4))
     local sysDmg  = math.min(8, math.floor(intensity * 4))
     local crewDmg = math.min(8, math.floor(intensity * 4))
@@ -605,14 +635,15 @@ local function get_level_description_reactor(systemId, level, tooltip)
         local crit = K_BASE + K_ROD * ((state.controlRod or 0) / 100) * (1 + voidBonus + heatBonus) +
         (state.rodSpeed or 0) * -ROD_SPEED_COEFF
         return string.format(
-            "Heat: %d (%s)\nOutput: %d/%d\nMode: %s\nWater: %d%%\nRod: %d%%\nFission: %d\nCrit: %.3f",
+            "\nHeat: %d (%s)\nOutput: %d/%d\nMode: %s\nWater: %d%%\nRod: %d%%\nFission: %d\nCrit: %.3f\nXenon: %d%%",
             math.floor(heat), zone.name,
             math.floor(output), math.floor(potentialOutput),
             modeLabel,
             math.floor(water),
             math.floor(controlRod),
             math.floor(fission),
-            crit
+            crit,
+            math.floor(state.xenon or 0)
         )
     end
 end
@@ -833,18 +864,18 @@ local function render_reactor_box(systemBox)
     -- 10. Status icon
     if broken then
         Graphics.CSurface.GL_RenderPrimitive(statusOffline)
-    elseif heat <= 10 then
+    elseif heat < STALL_TEMP and controlRod <= 0 then
         Graphics.CSurface.GL_RenderPrimitive(statusOffline)
     elseif heat < STALL_TEMP then
         Graphics.CSurface.GL_RenderPrimitive(statusStall)
+    elseif (heat > NOMINAL_LIMIT and heat < WARNING_LIMIT) or fission > FISSION_DANGER then
+        Graphics.CSurface.GL_RenderPrimitive(statusWarning)
+    elseif (heat > WARNING_LIMIT and heat < DANGER_LIMIT) or fission > 10 * FISSION_DANGER then
+        Graphics.CSurface.GL_RenderPrimitive(statusDanger)
     elseif heat < HEATING_LIMIT then
         Graphics.CSurface.GL_RenderPrimitive(statusHeating)
     elseif heat < NOMINAL_LIMIT then
         Graphics.CSurface.GL_RenderPrimitive(statusNominal)
-    elseif heat < WARNING_LIMIT then
-        Graphics.CSurface.GL_RenderPrimitive(statusWarning)
-    elseif heat < DANGER_LIMIT then
-        Graphics.CSurface.GL_RenderPrimitive(statusDanger)
     else
         Graphics.CSurface.GL_RenderPrimitive(statusGoodbye)
     end
@@ -1088,7 +1119,7 @@ script.on_internal_event(Defines.InternalEvents.ON_MOUSE_L_BUTTON_DOWN, function
 
     if roomAtMouse > -1 then
         local sys = shipManager:GetSystemInRoom(roomAtMouse)
-        if sys and sys:GetId() ~= SYS_REACTOR then
+        if sys and sys:GetId() ~= SYS_REACTOR and sys:GetNeedsPower() then
             local cables = getCables(shipManager)
 
             -- Prevent connecting multiple cables to the same system
@@ -1193,7 +1224,36 @@ script.on_internal_event(Defines.InternalEvents.SYSTEM_ADD_DAMAGE, function(sys,
             amount = 0
         end
     end
+    if amount > 0 then
+        local state = _state(ship)
+        state.controlRod = clamp((state.controlRod or 0) + (math.random() * 2 - 1) * HIT_ROD_JOSTLE, 0, 100)
+        state.rodTarget = clamp((state.rodTarget or 0) + (math.random() * 2 - 1) * HIT_ROD_TARGET_JUMP, 0, 100)
+        state.heat = clamp((state.heat or 0) + (math.random() < 0.5 and HIT_HEAT_SPIKE or -HIT_HEAT_SPIKE), 0, MAX_HEAT_SOFT)
+        state.water = math.max(0, (state.water or 0) - HIT_WATER_LOSS)
+        state.rodJitter = HIT_PID_JITTER_TIME
+    end
     return Defines.Chain.CONTINUE, amount
+end)
+
+-- ============================================================
+-- SHIP DAMAGE (mild reactor disturbance)
+-- ============================================================
+
+script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA, function(ship, projectile, location, damage, forceHit, shipFriendlyFire)
+    if shipFriendlyFire then return Defines.Chain.CONTINUE, forceHit, shipFriendlyFire end
+    local shipManager = Hyperspace.ships(ship.iShipId)
+        if not shipManager or not mods.lilyinno.hasSystem(shipManager, SYS_REACTOR) then return Defines.Chain.CONTINUE,
+        forceHit, shipFriendlyFire end
+    local state = _state(shipManager)
+    if state.broken then return Defines.Chain.CONTINUE, forceHit, shipFriendlyFire end
+    local reactor = shipManager:GetSystem(SYS_REACTOR)
+    if not reactor then return Defines.Chain.CONTINUE, forceHit, shipFriendlyFire end
+    local roomId = ship.ship:GetSelectedRoomId(location.x, location.y, true)
+    if roomId ~= reactor.roomId then
+        state.controlRod = clamp((state.controlRod or 0) + (math.random() * 2 - 1) * SHIP_HIT_ROD_JOSTLE, 0, 100)
+        state.rodJitter = math.max(state.rodJitter or 0, SHIP_HIT_PID_JITTER)
+    end
+    return Defines.Chain.CONTINUE, forceHit, shipFriendlyFire
 end)
 
 -- ============================================================
@@ -1235,11 +1295,12 @@ local function reactor_ship_loop(shipManager)
             local room = shipManager.ship.vRoomList[reactor.roomId]
             if room then
                 room:FillSlot(state.renderSlot, false)
+                room:FillSlot(state.renderSlot, true)
             end
         end
     end
 
-    local pwr = reactor.powerState.first
+    local pwr = reactor:GetEffectivePower()--reactor.powerState.first
     local maxPwr = reactor.powerState.second
     local health = reactor.healthState.first
     local maxHealth = reactor.healthState.second
@@ -1265,6 +1326,8 @@ local function reactor_ship_loop(shipManager)
         if av and av > 0 then state.autoMode = av == 2 end
         local sv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_hssat_" .. suffix]
         if sv and sv > 0 then state.hsSaturation = sv - 1 end
+        local xv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_xenon_" .. suffix]
+        if xv and xv > 0 then state.xenon = xv - 1 end
         local cables = getCables(shipManager)
         for i = 1, 4 do
             local cv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_cable" .. i .. "_" .. suffix]
@@ -1311,7 +1374,7 @@ local function reactor_ship_loop(shipManager)
         fission = fission * criticality ^ (FISSION_RATE * dt)
         fission = clamp(fission, MIN_FISSION, MAX_FISSION_REAL)
 
-        heat = clamp(heat - (fission * HEAT_PER_FISSION + (PASSIVE_COOLING_RATE * pwr) * BROKEN_COOLING_RATE * (heat ^ COOLING_EXPONENT)) * dt, 0, MAX_HEAT_SOFT)
+        heat = clamp(heat - (fission * HEAT_PER_FISSION + (PASSIVE_COOLING_RATE * (heat > NOMINAL_LIMIT and (pwr + 1) or 1)) * BROKEN_COOLING_RATE * (heat ^ COOLING_EXPONENT)) * dt, 0, MAX_HEAT_SOFT)
 
         if water > 0 and heat > STALL_TEMP then
             local boiloffAmount = WATER_BOILOFF_RATE * ((heat - STALL_TEMP) / (MELTDOWN_TEMP - STALL_TEMP)) * dt
@@ -1406,18 +1469,45 @@ local function reactor_ship_loop(shipManager)
 
     -- ===== AUTO MODE: heat -> desired fission -> desired crit -> desired rod =====
     if autoMode and not isBroken then
-        local hError = (NOMINAL_TEMP + NOMINAL_LIMIT) / 2 - heat
+        local hError = HEAT_AUTO_SETPOINT - heat
         --local desiredFission = clamp(fission + hError * 1, 10 * MIN_FISSION, FISSION_DANGER)
-        local desiredFission = clamp((1 / HEAT_PER_FISSION) * (getTotalCooling(shipManager, heat) + (maxHealth * POWER_PER_LEVEL) * HEAT_PER_POWER_UNIT + hError * 1), 10 * MIN_FISSION, 0.5 * FISSION_DANGER)
-        local targetCrit = (desiredFission / math.max(fission, MIN_FISSION)) ^ (1 / math.max(FISSION_RATE * dt, 0.01))
-        targetCrit = clamp(targetCrit, 0.8, 1.5)
+        local desiredFission = clamp((1 / HEAT_PER_FISSION) * (getTotalCooling(shipManager, clamp(heat, NOMINAL_TEMP, NOMINAL_LIMIT)) + math.min(2 * pwr, maxHealth * POWER_PER_LEVEL) * HEAT_PER_POWER_UNIT + hError * FISSION_GAINS_AUTO.kp), 10 * MIN_FISSION, 0.5 * FISSION_DANGER)
+        --local targetCrit = (desiredFission / math.max(fission, MIN_FISSION)) ^ (1 / math.max(FISSION_RATE * dt, 0.001))
+        local fissionFactor = math.log(desiredFission / fission, 10)
+        local prevFissionFactor = state.prevFissionFactor and state.prevFissionFactor or fissionFactor
+
+        local jitterMult = 1
+        if state.rodJitter and state.rodJitter > 0 then
+            jitterMult = 2 + math.random() * 3
+            state.rodJitter = state.rodJitter - dt
+        end
+
+        local targetCrit = 10 ^ (CRIT_GAINS_AUTO.kp * jitterMult * fissionFactor - CRIT_GAINS_AUTO.kd * (fissionFactor - prevFissionFactor) * dt)
+
+        state.prevFissionFactor = fissionFactor
+        targetCrit = clamp(targetCrit, 0.8, 1.25)
+
         local bonus = math.max(1 + voidBonus + heatBonus, 0.01)
         local targetRodNorm = (targetCrit - K_BASE) / (K_ROD * bonus)
-        state.rodTarget = clamp(targetRodNorm * 100, 0, 100)
+        state.rodTarget = clamp(targetRodNorm * 100, 10, 90)
     end
+
+    -- ===== XENON =====
+    state.xenon = state.xenon or 0
+    local fissionNorm = clamp(fission / FISSION_DANGER, 0, 1)
+    state.xenon = state.xenon + fissionNorm * XENON_PRODUCTION * dt
+    state.xenon = state.xenon - (state.xenon / XENON_MAX) * XENON_DECAY * dt
+    if heat > XENON_HEAT_THRESH then
+        state.xenon = state.xenon - (heat - XENON_HEAT_THRESH) * XENON_BURN_RATE * dt
+    end
+    state.xenon = clamp(state.xenon, 0, XENON_MAX)
 
     -- ===== CRITICALITY =====
     local criticality = K_BASE + K_ROD * ((state.controlRod or 0) / 100) * (1 + voidBonus + heatBonus) + (state.rodSpeed or 0) * -ROD_SPEED_COEFF
+    criticality = criticality - state.xenon * XENON_CRIT_PENALTY
+    local rawNoise = (math.random() * 2 - 1) * FLUCTUATION_AMOUNT
+    state.noise = state.noise and (state.noise * FLUCTUATION_SMOOTH + rawNoise * (1 - FLUCTUATION_SMOOTH)) or rawNoise
+    criticality = criticality + state.noise
     criticality = math.max(criticality, 0.0001)
 
     -- ===== FISSION =====
@@ -1425,7 +1515,35 @@ local function reactor_ship_loop(shipManager)
     fission = clamp(fission, MIN_FISSION, MAX_FISSION_REAL)
 
     -- ===== HEAT =====
+    -- Slow organic heat fluctuation (per-run random drifting sines)
+    if not state.heatNoiseWaves then
+        local waves = {}
+        for i = 1, HEAT_FLUCT_WAVES_N do
+            waves[i] = {
+                period    = HEAT_FLUCT_MIN_PERIOD + math.random() * (HEAT_FLUCT_MAX_PERIOD - HEAT_FLUCT_MIN_PERIOD),
+                amp       = 0.03 + math.random() * 0.05,
+                phase     = math.random() * 2 * math.pi,
+                ampLFO    = HEAT_FLUCT_MIN_LFO + math.random() * (HEAT_FLUCT_MAX_LFO - HEAT_FLUCT_MIN_LFO),
+                ampLFOp   = math.random() * 2 * math.pi,
+                phaseLFO  = HEAT_FLUCT_MIN_LFO + math.random() * (HEAT_FLUCT_MAX_LFO - HEAT_FLUCT_MIN_LFO),
+                phaseLFOp = math.random() * 2 * math.pi,
+            }
+        end
+        state.heatNoiseWaves = waves
+    end
+    state.heatNoiseT = (state.heatNoiseT or 0) + dt
+    local ht = state.heatNoiseT
+    local heatNoise, ampSum = 0, 0
+    for _, w in ipairs(state.heatNoiseWaves) do
+        local curAmp = w.amp * (0.5 + 0.5 * math.sin((2 * math.pi / w.ampLFO) * ht + w.ampLFOp))
+        local curPhase = w.phase + 0.5 * math.sin((2 * math.pi / w.phaseLFO) * ht + w.phaseLFOp)
+        heatNoise = heatNoise + curAmp * math.sin((2 * math.pi / w.period) * ht + curPhase)
+        ampSum = ampSum + curAmp
+    end
+    heatNoise = heatNoise / math.max(ampSum, 0.001) * HEAT_FLUCT_AMPLITUDE
+
     local heatFromFission = fission * HEAT_PER_FISSION * dt
+    heatFromFission = heatFromFission * (1 + heatNoise)
 
     local heatFissionMult = 1.0
     -- if heat > 60 then
@@ -1650,6 +1768,7 @@ function mods.lilyinno.auxreactor.saveState(shipManager, suffix)
     Hyperspace.playerVariables["mods_lilyinno_auxreactor_rodtarget_" .. suffix] = math.floor(state.rodTarget or 0) + 1
     Hyperspace.playerVariables["mods_lilyinno_auxreactor_auto_" .. suffix] = (state.autoMode and 2 or 1)
     Hyperspace.playerVariables["mods_lilyinno_auxreactor_hssat_" .. suffix] = math.floor(state.hsSaturation or 0) + 1
+    Hyperspace.playerVariables["mods_lilyinno_auxreactor_xenon_" .. suffix] = math.floor(state.xenon or 0) + 1
     local cables = getCables(shipManager)
     for i = 1, 4 do
         Hyperspace.playerVariables["mods_lilyinno_auxreactor_cable" .. i .. "_" .. suffix] =
