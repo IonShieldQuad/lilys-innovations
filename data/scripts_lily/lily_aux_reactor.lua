@@ -131,13 +131,26 @@ local MAX_HEAT_SOFT     = 3000
 
 local HEAT_AUTO_SETPOINT = (NOMINAL_LIMIT + NOMINAL_TEMP) / 2
 
--- Xenon poisoning
-local XENON_MAX             = 100
-local XENON_PRODUCTION      = 0.10
-local XENON_DECAY           = 0.05
-local XENON_BURN_RATE       = 0.05
-local XENON_CRIT_PENALTY    = 0.006
-local XENON_HEAT_THRESH     = (NOMINAL_LIMIT + WARNING_LIMIT) / 2
+-- Core stability
+local STABILITY_MAX              = 100
+local STABILITY_HEAT_DRAIN       = 6.0
+local STABILITY_FISSION_DRAIN    = 0.5
+local STABILITY_ROD_SHOCK_THRESH = 40
+local STABILITY_ROD_SHOCK_DRAIN  = 0.1
+local STABILITY_DAMAGE_DRAIN     = 15
+local STABILITY_SHIPHIT_DRAIN    = 2
+local STABILITY_RECOVER_RATE     = 2.0
+local STABILITY_NOISE_THRESH     = 70
+local STABILITY_FLUCT_MULT       = 3.0
+local STABILITY_OUTPUT_THRESH    = 50
+local STABILITY_OUTPUT_FLOOR     = 0.7
+local STABILITY_EVENT_THRESH     = 30
+local STABILITY_EVENT_MIN_T      = 8
+local STABILITY_EVENT_MAX_T      = 15
+local STABILITY_RUNAWAY_RATE     = 3.0
+local STABILITY_RUNAWAY_EXIT_T   = WARNING_LIMIT
+local STABILITY_WARN_THRESH      = 50
+local STABILITY_DANGER_THRESH    = 25
 
 -- Random fluctuations
 local FLUCTUATION_AMOUNT    = 0.015
@@ -634,8 +647,13 @@ local function get_level_description_reactor(systemId, level, tooltip)
         local heatBonus = math.max(0, heat - STALL_TEMP) / NOMINAL_LIMIT * HEAT_FISSION_COEFF
         local crit = K_BASE + K_ROD * ((state.controlRod or 0) / 100) * (1 + voidBonus + heatBonus) +
         (state.rodSpeed or 0) * -ROD_SPEED_COEFF
+        local stability = state.stability or STABILITY_MAX
+        local stabLine = string.format("Stability: %d%%", math.floor(stability))
+        if state.destabilized then
+            stabLine = stabLine .. " [DESTABILIZED - MELTDOWN RISK]"
+        end
         return string.format(
-            "\nHeat: %d (%s)\nOutput: %d/%d\nMode: %s\nWater: %d%%\nRod: %d%%\nFission: %d\nCrit: %.3f\nXenon: %d%%",
+            "\nHeat: %d (%s)\nOutput: %d/%d\nMode: %s\nWater: %d%%\nRod: %d%%\nFission: %d\nCrit: %.3f\n%s",
             math.floor(heat), zone.name,
             math.floor(output), math.floor(potentialOutput),
             modeLabel,
@@ -643,7 +661,7 @@ local function get_level_description_reactor(systemId, level, tooltip)
             math.floor(controlRod),
             math.floor(fission),
             crit,
-            math.floor(state.xenon or 0)
+            stabLine
         )
     end
 end
@@ -862,15 +880,16 @@ local function render_reactor_box(systemBox)
     Graphics.CSurface.GL_PopMatrix()
 
     -- 10. Status icon
+    local stability = state.stability or STABILITY_MAX
     if broken then
         Graphics.CSurface.GL_RenderPrimitive(statusOffline)
     elseif heat < STALL_TEMP and controlRod <= 0 then
         Graphics.CSurface.GL_RenderPrimitive(statusOffline)
     elseif heat < STALL_TEMP then
         Graphics.CSurface.GL_RenderPrimitive(statusStall)
-    elseif (heat > NOMINAL_LIMIT and heat < WARNING_LIMIT) or fission > FISSION_DANGER then
+    elseif (heat > NOMINAL_LIMIT and heat < WARNING_LIMIT) or fission > FISSION_DANGER or stability < STABILITY_WARN_THRESH then
         Graphics.CSurface.GL_RenderPrimitive(statusWarning)
-    elseif (heat > WARNING_LIMIT and heat < DANGER_LIMIT) or fission > 10 * FISSION_DANGER then
+    elseif (heat > WARNING_LIMIT and heat < DANGER_LIMIT) or fission > 10 * FISSION_DANGER or stability < STABILITY_DANGER_THRESH or state.destabilized then
         Graphics.CSurface.GL_RenderPrimitive(statusDanger)
     elseif heat < HEATING_LIMIT then
         Graphics.CSurface.GL_RenderPrimitive(statusHeating)
@@ -1226,6 +1245,7 @@ script.on_internal_event(Defines.InternalEvents.SYSTEM_ADD_DAMAGE, function(sys,
     end
     if amount > 0 then
         local state = _state(ship)
+        state.stability = math.max(0, (state.stability or STABILITY_MAX) - STABILITY_DAMAGE_DRAIN)
         state.controlRod = clamp((state.controlRod or 0) + (math.random() * 2 - 1) * HIT_ROD_JOSTLE, 0, 100)
         state.rodTarget = clamp((state.rodTarget or 0) + (math.random() * 2 - 1) * HIT_ROD_TARGET_JUMP, 0, 100)
         state.heat = clamp((state.heat or 0) + (math.random() < 0.5 and HIT_HEAT_SPIKE or -HIT_HEAT_SPIKE), 0, MAX_HEAT_SOFT)
@@ -1248,6 +1268,7 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA, function(ship, proj
     if state.broken then return Defines.Chain.CONTINUE, forceHit, shipFriendlyFire end
     local reactor = shipManager:GetSystem(SYS_REACTOR)
     if not reactor then return Defines.Chain.CONTINUE, forceHit, shipFriendlyFire end
+    state.stability = math.max(0, (state.stability or STABILITY_MAX) - STABILITY_SHIPHIT_DRAIN)
     local roomId = ship.ship:GetSelectedRoomId(location.x, location.y, true)
     if roomId ~= reactor.roomId then
         state.controlRod = clamp((state.controlRod or 0) + (math.random() * 2 - 1) * SHIP_HIT_ROD_JOSTLE, 0, 100)
@@ -1326,8 +1347,11 @@ local function reactor_ship_loop(shipManager)
         if av and av > 0 then state.autoMode = av == 2 end
         local sv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_hssat_" .. suffix]
         if sv and sv > 0 then state.hsSaturation = sv - 1 end
-        local xv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_xenon_" .. suffix]
-        if xv and xv > 0 then state.xenon = xv - 1 end
+        local stv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_stab_" .. suffix]
+        if stv and stv > 0 then
+            state.stability = stv - 1
+            if state.stability <= 0 then state.destabilized = true end
+        end
         local cables = getCables(shipManager)
         for i = 1, 4 do
             local cv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_cable" .. i .. "_" .. suffix]
@@ -1413,11 +1437,55 @@ local function reactor_ship_loop(shipManager)
         end
     end
 
+    -- ===== CORE STABILITY: degradation, recovery & events =====
+    local stability = state.stability or STABILITY_MAX
+    local rodSpeedAbs = math.abs(state.rodSpeed or 0)
+    if heat > NOMINAL_LIMIT then
+        stability = stability - STABILITY_HEAT_DRAIN * (heat - NOMINAL_LIMIT) / (MELTDOWN_TEMP - NOMINAL_LIMIT) * dt
+    end
+    if fission > FISSION_DANGER then
+        stability = stability - STABILITY_FISSION_DRAIN * (fission / FISSION_DANGER - 1) * dt
+    end
+    if rodSpeedAbs > STABILITY_ROD_SHOCK_THRESH then
+        stability = stability - STABILITY_ROD_SHOCK_DRAIN * (rodSpeedAbs - STABILITY_ROD_SHOCK_THRESH) * dt
+    end
+    if heat < NOMINAL_LIMIT and rodSpeedAbs < STABILITY_ROD_SHOCK_THRESH then
+        stability = stability + STABILITY_RECOVER_RATE * dt
+    end
+    stability = clamp(stability, 0, STABILITY_MAX)
+    state.stability = stability
+    local destabilized = state.destabilized or false
+    if stability <= 0 then
+        state.destabilized = true
+        destabilized = true
+    end
+
+    -- Instability events
+    if stability < STABILITY_EVENT_THRESH then
+        state.instabTimer = (state.instabTimer or STABILITY_EVENT_MIN_T) - dt
+        if state.instabTimer <= 0 then
+            state.instabTimer = STABILITY_EVENT_MIN_T + math.random() * (STABILITY_EVENT_MAX_T - STABILITY_EVENT_MIN_T)
+            local roll = math.random(4)
+            if roll == 1 then
+                heat = clamp(heat + 100 + math.random() * 100, 0, MAX_HEAT_SOFT)
+            elseif roll == 2 then
+                state.outputDip = 4
+            elseif roll == 3 then
+                currentRadiationAmount[shipManager.iShipId] = (currentRadiationAmount[shipManager.iShipId] or 0) + 8
+            else
+                state.rodTarget = clamp((state.rodTarget or 0) + (math.random() * 2 - 1) * 25, 0, 100)
+            end
+        end
+    end
+
     -- ===== WATER =====
     local waterBeforePump = water
 
     if not state.pumpStalled then
         local pumpDelta = pwr * dt * WATER_PUMP_RATE
+        if stability < STABILITY_OUTPUT_THRESH then
+            pumpDelta = pumpDelta * (STABILITY_OUTPUT_FLOOR + (1 - STABILITY_OUTPUT_FLOOR) * stability / STABILITY_OUTPUT_THRESH)
+        end
         water = clamp(water + pumpDelta, 0, MAX_WATER)
 
         if waterBeforePump <= 0 and pumpDelta > 0 and heat > WARNING_LIMIT then
@@ -1492,20 +1560,13 @@ local function reactor_ship_loop(shipManager)
         state.rodTarget = clamp(targetRodNorm * 100, 10, 90)
     end
 
-    -- ===== XENON =====
-    state.xenon = state.xenon or 0
-    local fissionNorm = clamp(fission / FISSION_DANGER, 0, 1)
-    state.xenon = state.xenon + fissionNorm * XENON_PRODUCTION * dt
-    state.xenon = state.xenon - (state.xenon / XENON_MAX) * XENON_DECAY * dt
-    if heat > XENON_HEAT_THRESH then
-        state.xenon = state.xenon - (heat - XENON_HEAT_THRESH) * XENON_BURN_RATE * dt
-    end
-    state.xenon = clamp(state.xenon, 0, XENON_MAX)
-
     -- ===== CRITICALITY =====
     local criticality = K_BASE + K_ROD * ((state.controlRod or 0) / 100) * (1 + voidBonus + heatBonus) + (state.rodSpeed or 0) * -ROD_SPEED_COEFF
-    criticality = criticality - state.xenon * XENON_CRIT_PENALTY
-    local rawNoise = (math.random() * 2 - 1) * FLUCTUATION_AMOUNT
+    local fluctuAmount = FLUCTUATION_AMOUNT
+    if stability < STABILITY_NOISE_THRESH then
+        fluctuAmount = fluctuAmount * (1 + (STABILITY_FLUCT_MULT - 1) * (STABILITY_NOISE_THRESH - stability) / STABILITY_NOISE_THRESH)
+    end
+    local rawNoise = (math.random() * 2 - 1) * fluctuAmount
     state.noise = state.noise and (state.noise * FLUCTUATION_SMOOTH + rawNoise * (1 - FLUCTUATION_SMOOTH)) or rawNoise
     criticality = criticality + state.noise
     criticality = math.max(criticality, 0.0001)
@@ -1568,6 +1629,11 @@ local function reactor_ship_loop(shipManager)
     -- Water cap: 1 water segment = 2 power segments (24 water × 2 = 48 max power)
     potentialOutput = math.min(potentialOutput, water * 0.48)
 
+    -- Low stability caps output
+    if stability < STABILITY_OUTPUT_THRESH then
+        potentialOutput = potentialOutput * (STABILITY_OUTPUT_FLOOR + (1 - STABILITY_OUTPUT_FLOOR) * stability / STABILITY_OUTPUT_THRESH)
+    end
+
     -- ===== POWER DISTRIBUTION: split potential output evenly across connected cables =====
     local idealAllocation = { 0, 0, 0, 0 }
     local actualOutput = 0
@@ -1582,14 +1648,21 @@ local function reactor_ship_loop(shipManager)
         end
 
         -- Actual output: capped by what systems can receive (computed in SET_BONUS_POWER)
-        actualOutput = state.actualOutputThisFrame or 0
+        actualOutput = math.max(0, (state.actualOutputThisFrame or 0) - (state.outputDip or 0))
         state.actualOutputThisFrame = 0
+        state.outputDip = nil
     end
 
     -- Water/heat consumed proportional to actual delivered power
     local consumedHeat = actualOutput * (HEAT_PER_POWER_UNIT / 1) * dt
     heat = heat + heatFromFission - cooling - consumedHeat
+    if destabilized then
+        heat = heat + STABILITY_RUNAWAY_RATE * (0.5 + 0.5 * heat / MAX_HEAT_SOFT) * dt
+    end
     heat = clamp(heat, 0, MAX_HEAT_SOFT)
+    if destabilized and heat < STABILITY_RUNAWAY_EXIT_T and stability >= 1 then
+        state.destabilized = nil
+    end
     water = clamp(water - actualOutput * WATER_PER_POWER_UNIT * dt, 0, MAX_WATER)
 
     state.water = water
@@ -1631,6 +1704,8 @@ local function reactor_ship_loop(shipManager)
         state.broken = true
         state.controlRod = 0
         state.rodTarget = 0
+        state.stability = STABILITY_MAX
+        state.destabilized = nil
         if heat > EXPLOSION_THRESHOLD then
             triggerExplosion(shipManager, fission, heat, reactor.roomId)
         end
@@ -1698,17 +1773,16 @@ script.on_render_event(Defines.RenderEvents.SHIP_BREACHES, function() end, funct
     local broken = state.broken or false
     local zone = getHeatZone(heat)
 
+    local stability = state.stability or STABILITY_MAX
     local mainImage
     if broken then
         mainImage = roomBroken
-    elseif zone.id == 5 or zone.id == 6 or state.fission > 10 * FISSION_DANGER then
+    elseif zone.id == 5 or zone.id == 6 or state.fission > 10 * FISSION_DANGER or stability < STABILITY_DANGER_THRESH or state.destabilized then
         mainImage = roomDanger
-    elseif zone.id == 4 or state.fission > FISSION_DANGER then
+    elseif zone.id == 4 or state.fission > FISSION_DANGER or stability < STABILITY_WARN_THRESH then
         mainImage = roomThreatened
     elseif zone.id == 0 or zone.id == 1 or state.fission < 10 * MIN_FISSION then
         mainImage = roomDormant
-    elseif zone.id == 2 or zone.id == 3 then
-        mainImage = roomPerfect
     else
         mainImage = roomPerfect
     end
@@ -1768,7 +1842,7 @@ function mods.lilyinno.auxreactor.saveState(shipManager, suffix)
     Hyperspace.playerVariables["mods_lilyinno_auxreactor_rodtarget_" .. suffix] = math.floor(state.rodTarget or 0) + 1
     Hyperspace.playerVariables["mods_lilyinno_auxreactor_auto_" .. suffix] = (state.autoMode and 2 or 1)
     Hyperspace.playerVariables["mods_lilyinno_auxreactor_hssat_" .. suffix] = math.floor(state.hsSaturation or 0) + 1
-    Hyperspace.playerVariables["mods_lilyinno_auxreactor_xenon_" .. suffix] = math.floor(state.xenon or 0) + 1
+    Hyperspace.playerVariables["mods_lilyinno_auxreactor_stab_" .. suffix] = math.floor(state.stability or STABILITY_MAX) + 1
     local cables = getCables(shipManager)
     for i = 1, 4 do
         Hyperspace.playerVariables["mods_lilyinno_auxreactor_cable" .. i .. "_" .. suffix] =

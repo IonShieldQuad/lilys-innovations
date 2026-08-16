@@ -341,6 +341,14 @@
         <text>Sector Scanner. [Cost: 20~, 3|]</text>
         <event load="STORAGE_CHECK_SYSTEM_SENSORS_LILY_SECTOR_SCANNER"/>
     </mod-append:choice>
+    <mod-append:choice req="UPG_LILY_SENSORS_EARLYWARNING" lvl="1" max_group="9" blue="false" hidden="true">
+        <text>Early Warning System. [ALREADY INSTALLED]</text>
+        <event load="OPTION_INVALID"/>
+    </mod-append:choice>
+    <mod-append:choice req="UPG_LILY_SENSORS_EARLYWARNING" lvl="0" max_group="9" blue="false" hidden="true">
+        <text>Early Warning System. [Cost: 30~, 3|]</text>
+        <event load="STORAGE_CHECK_SYSTEM_SENSORS_LILY_SENSORS_EARLYWARNING"/>
+    </mod-append:choice>
 </mod:findName>
 
 
@@ -370,6 +378,14 @@
     <choice req="UPG_LILY_SECTOR_SCANNER" lvl="0" max_group="8" blue="false" hidden="true">
         <text>Sector Scanner. [Cost: 20~, 3|]</text>
         <event load="STORAGE_CHECK_SYSTEM_SENSORS_LILY_SECTOR_SCANNER"/>
+    </choice>
+    <choice req="UPG_LILY_SENSORS_EARLYWARNING" lvl="1" max_group="9" blue="false" hidden="true">
+        <text>Early Warning System. [ALREADY INSTALLED]</text>
+        <event load="OPTION_INVALID"/>
+    </choice>
+    <choice req="UPG_LILY_SENSORS_EARLYWARNING" lvl="0" max_group="9" blue="false" hidden="true">
+        <text>Early Warning System. [Cost: 30~, 3|]</text>
+        <event load="STORAGE_CHECK_SYSTEM_SENSORS_LILY_SENSORS_EARLYWARNING"/>
     </choice>
 
     <choice>
@@ -513,6 +529,51 @@
 <event name="INSTALL_LILY_SECTOR_SCANNER">
     <variable name="loc_internal_upgrades" op="add" val="1"/>
     <hiddenAug>UPG_LILY_SECTOR_SCANNER</hiddenAug>
+    <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
+</event>
+
+
+<event name="STORAGE_CHECK_SYSTEM_SENSORS_LILY_SENSORS_EARLYWARNING">
+    <text>You are about to install the Early Warning System upgrade.
+	[Effects: Displays indicators showing the direction from which incoming enemy projectiles will arrive before they reach your ship.]</text>
+
+    <choice req="sensors" lvl="2" max_group="0" blue="false" hidden="true">
+        <text>Perform the upgrade. [Cost: 30~, 3|]</text>
+        <event>
+            <text>You install the upgrade.</text>
+            <item_modify>
+                <item type="scrap" min="-30" max="-30"/>
+                <item type="drones" min="-3" max="-3"/>
+            </item_modify>
+            <choice hidden="true">
+                <text>Continue...</text>
+                <event load="INSTALL_LILY_SENSORS_EARLYWARNING"/>
+            </choice>
+        </event>
+    </choice>
+    <choice req="sensors" max_group="0" blue="false" hidden="true">
+        <text>This upgrade is unavailable. You need Sensors level 2.</text>
+        <event load="OPTION_INVALID"/>
+    </choice>
+    <choice req="EX_LILY_SENSORS_EARLYWARNING" max_group="1" blue="false" hidden="true">
+        <text>Install the External Augment internally.</text>
+        <event>
+            <text>You install the upgrade.</text>
+            <remove name="EX_LILY_SENSORS_EARLYWARNING"/>
+            <choice hidden="true">
+                <text>Continue...</text>
+                <event load="INSTALL_LILY_SENSORS_EARLYWARNING"/>
+            </choice>
+        </event>
+    </choice>
+    <choice req="sensors" lvl="1" max_group="2" blue="false" hidden="true">
+        <text>Nevermind.</text>
+        <event load="STORAGE_CHECK_SYSTEM_LOAD"/>
+    </choice>
+</event>
+<event name="INSTALL_LILY_SENSORS_EARLYWARNING">
+    <variable name="loc_internal_upgrades" op="add" val="1"/>
+    <hiddenAug>UPG_LILY_SENSORS_EARLYWARNING</hiddenAug>
     <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
 </event>
 

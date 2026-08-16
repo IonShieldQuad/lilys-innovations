@@ -880,6 +880,23 @@ Incompatible with performance upgrades.
     <stackable>true</stackable>
 </augBlueprint>
 
+<augBlueprint name="UPG_LILY_SENSORS_EARLYWARNING">
+    <title>Early Warning System</title>
+    <desc>YOU SHOULD NEVER SEE THIS</desc>
+    <cost>0</cost>
+    <rarity>0</rarity>
+    <stackable>true</stackable>
+</augBlueprint>
+<augBlueprint name="EX_LILY_SENSORS_EARLYWARNING">
+    <title>Early Warning System [X]</title>
+    <desc>Displays indicators showing the direction from which incoming enemy projectiles will arrive before they reach your ship. Requires Sensors level 2.
+    
+		[X] - As an external system upgrade, this augment will provide its normal effect but take up an augment slot. Can be converted for free to the internal version under the internal upgrade menu, in the On-board Tech category.</desc>
+    <cost>40</cost>
+    <rarity>0</rarity>
+    <stackable>true</stackable>
+</augBlueprint>
+
 <augBlueprint name="UPG_LILY_TELEPORT_RECALL">
     <title>Emergency Teleport Recall</title>
     <desc>YOU SHOULD NEVER SEE THIS</desc>

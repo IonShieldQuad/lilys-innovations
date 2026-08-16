@@ -1547,6 +1547,9 @@
 	<aug name="UPG_LILY_SENSORS_MAPWIDE"/>
 	<aug name="EX_LILY_SENSORS_MAPWIDE"/>
 
+	<aug name="UPG_LILY_SENSORS_EARLYWARNING"/>
+	<aug name="EX_LILY_SENSORS_EARLYWARNING"/>
+
 	<aug name="UPG_LILY_SECTOR_SCANNER">
 		<function name="SECTOR_SCANNER" value="7"/>
 	</aug>
