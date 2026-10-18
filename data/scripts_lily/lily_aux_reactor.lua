@@ -193,18 +193,67 @@ local AUG_EX_CONTAINMENT = "EX_LILY_REACTOR_CONTAINMENT"
 local AUG_HEATSINKS      = "UPG_LILY_REACTOR_HEATSINKS"
 local AUG_EX_HEATSINKS   = "EX_LILY_REACTOR_HEATSINKS"
 
--- GUI global anchor 
-local REACTOR_X = 36
-local REACTOR_Y = -95
+-- ============================================================
+-- GUI LAYOUT
+-- Every number here is baked into the textures by
+-- graphics/reactor_ui/compose_reactor_ui.py; ui_manifest.json in that folder is
+-- the generator-side source of truth.  Coordinates are RELATIVE TO THE ANCHOR
+-- (canvas pixels), and every layer PNG is the same canvas with its art already
+-- placed, so a single anchor places the whole panel.
+-- ============================================================
+local REACTOR_X = 44
+local REACTOR_Y = -111
 
--- Image primitives 
-local basePrim, heatBg, heatFill, waterBg, waterFill
-local powerBg, powerFill, powerPotential
-local fissionBg, fissionFill, fissionHazard
-local hsOn, hsOff, hsDisabled
-local statusOffline, statusStall, statusHeating, statusNominal, statusWarning, statusDanger, statusGoodbye
-local arrowOn = {}
-local arrowOff = {}
+local PAD = 5                     -- transparent margin around the panel (glow room)
+local CANVAS_W, CANVAS_H = 67, 155
+
+local basePrim, basePrimDim
+
+-- header status label: one pre-rendered 49x12 sprite per state
+local statusPrim = {}
+local STATUS_KEYS = { "offline", "stall", "heating", "nominal", "warning", "danger", "goodbye" }
+
+-- semicircular heat gauge (6 colour variants, one per zone)
+local arcPrim = {}
+local ARC_KEYS = { "stall", "heating", "nominal", "warning", "danger", "meltdown" }
+local ARC_X, ARC_Y = 9, 37        -- sprite origin (canvas px)
+local ARC_PIVOT_X, ARC_PIVOT_Y = 33.5, 67.0
+
+-- vertical segment bars + control-rod gauge
+local waterOff, waterOn, powerOff, powerOn, powerPotential
+local BAR_WATER_X, BAR_WATER_Y, BAR_WATER_W, BAR_WATER_H = 9, 61, 5, 71
+local BAR_POWER_X, BAR_POWER_Y, BAR_POWER_W, BAR_POWER_H = 16, 61, 5, 71
+
+local rodGauge, rodFill, rodNeedleCur, rodNeedleTgt
+local ROD_CH_X, ROD_CH_Y, ROD_CH_W, ROD_CH_H = 32, 64, 3, 51
+local ROD_RETRACT = 48            -- px the column lifts at 100% rod
+local NEEDLE_BASE_Y = 113         -- bottom of the needle travel (canvas px)
+local NEEDLE_RANGE = 48
+local HITBOX_ROD = { x = 22, y = 61, w = 22, h = 57 }
+
+-- CRT oscillograph (stability trace)
+local crtOn, crtOff
+local CRT_X, CRT_Y, CRT_W, CRT_H = 26, 122, 15, 8
+local OSCR_SAMPLE = 0.25          -- seconds between samples
+local OSCR_N = CRT_W              -- samples on screen
+
+-- buttons: 7 slots down the right edge, the last one twice as tall
+local BTN_X = 47
+local BTN_Y = { 61, 71, 81, 91, 101, 111, 120 }
+local BTN_W, BTN_H, BTN_H_TALL = 12, 8, 11
+local BTN_PAL = { "dim", "lit", "hot" }
+local btnPrim = {}
+
+-- ability key: locked + the five the sheet provides
+local ABILITY_KEYS = { "locked", "rad", "water", "vent", "surge", "nuke" }
+local ABILITY_SET = {}
+for _, k in ipairs(ABILITY_KEYS) do ABILITY_SET[k] = true end
+
+-- every button icon the sheet provides (6 key slots + 6 ability states)
+local BTN_ICONS = { "a", "x", "1", "2", "3", "4", "locked", "rad", "water", "vent", "surge", "nuke" }
+
+-- fission needle, drawn over the core dial in the middle of the arc
+local NEEDLE_X, NEEDLE_Y = 29, 53
 
 -- Explosion animation tracking
 local reactAnimations = {}
@@ -220,38 +269,40 @@ local playerCursorRestoreInvalid
 local roomDormant, roomPerfect, roomDanger, roomBroken, roomThreatened
 local roomRadhazard = {}
 
--- Control rod primitives
-local rodBg, rodFill, rodNeedleL, rodNeedleR, arrowAutoOn, arrowAutoOff
-
 -- Connected-system indicators
 local rcvIndicatorMain
 local rcvIndicator = {}
 
--- Bar stencil rects (relative to global anchor)
-local BAR_HEAT_X,  BAR_HEAT_Y,  BAR_HEAT_W,  BAR_HEAT_H  = 16, 15, 49, 16
-local BAR_POWER_X, BAR_POWER_Y, BAR_POWER_W, BAR_POWER_H = 35, 30, 4, 72
-local BAR_WATER_X, BAR_WATER_Y, BAR_WATER_W, BAR_WATER_H = 43, 30, 4, 72
+-- heat (0..MAX_HEAT_SOFT) -> arc sweep fraction, by zone.  The shares keep the
+-- proportions of the old linear bar so the gauge reads the same.
+local ARC_ZONES = {
+    { tMax = 100,  f0 = 0.00, f1 = 0.16 },
+    { tMax = 200,  f0 = 0.16, f1 = 0.32 },
+    { tMax = 400,  f0 = 0.32, f1 = 0.55 },
+    { tMax = 700,  f0 = 0.55, f1 = 0.69 },
+    { tMax = 1400, f0 = 0.69, f1 = 0.83 },
+    { tMax = 3000, f0 = 0.83, f1 = 1.00 },
+}
 
--- Fission needle pivot (relative to global anchor)
-local NEEDLE_X, NEEDLE_Y = 19.5, 34
-
--- Rod bar hitbox (relative to global anchor)
-local HITBOX_ROD = { x = 8, y = 40, w = 23, h = 58 }
-local HITBOX_AUTO = { x = 11, y = 103, w = 19, h = 7 }
-
--- Rod bar stencil rect + needle Y range (relative to global anchor)
-local ROD_CLIP_X, ROD_CLIP_Y, ROD_CLIP_W, ROD_CLIP_H = 17, 44, 6, 51
-local ROD_BASE_Y = 94               -- bottom of rod fill (relative to global anchor Y)
-local ROD_FILL_H = 51               -- full height of rod fill image
-local ROD_FILL_MIN_H = 3            -- visible height at 100% rod
-local ROD_RETRACT = ROD_FILL_H - ROD_FILL_MIN_H  -- 48px retraction range
-local NEEDLE_BASE_Y = 93
-local NEEDLE_RANGE = 48
-local HITBOX_CABLE = {
-    { x = 52, y = 88, w = 20, h = 12 },
-    { x = 52, y = 70, w = 20, h = 12 },
-    { x = 52, y = 52, w = 20, h = 12 },
-    { x = 52, y = 34, w = 20, h = 12 },
+-- Baked arc-clipping geometry: see graphics/reactor_ui/gen_arc_geometry.py.
+-- x, y0, y1, t0, t1 -- t is the sweep parameter (0 cold -> 1 hot); t falls with
+-- y on the left arm and rises with y on the right arm.
+local ARC_SEGS = {
+    0,10,18,0.123,0.022, 1,9,19,0.142,0.014, 2,8,20,0.162,0.005, 3,7,21,0.182,-0.005,
+    4,6,21,0.201,0.002, 5,5,21,0.221,0.010, 6,4,21,0.240,0.019, 7,4,21,0.252,0.029,
+    8,3,8,0.271,0.229, 8,11,21,0.198,0.040, 9,3,8,0.283,0.242, 9,16,20,0.144,0.072,
+    10,2,9,0.302,0.247, 10,17,19,0.143,0.106, 11,2,9,0.314,0.261, 12,1,9,0.333,0.277,
+    13,1,9,0.346,0.293, 14,2,9,0.354,0.309, 15,2,8,0.368,0.334, 16,0,8,0.390,0.351,
+    17,0,7,0.404,0.374, 18,0,4,0.418,0.405, 18,6,7,0.397,0.392, 19,0,4,0.432,0.421,
+    20,0,5,0.446,0.434, 21,0,5,0.460,0.451, 22,0,6,0.475,0.467, 23,0,6,0.489,0.486,
+    24,0,6,0.504,0.504, 25,0,6,0.518,0.522, 26,0,6,0.533,0.540, 27,0,5,0.547,0.556,
+    28,0,5,0.562,0.573, 29,0,4,0.576,0.587, 30,0,4,0.590,0.603, 30,6,7,0.611,0.616,
+    31,0,7,0.604,0.633, 32,0,8,0.617,0.657, 33,2,8,0.639,0.674, 34,2,9,0.653,0.698,
+    35,1,9,0.662,0.715, 36,1,9,0.675,0.731, 37,2,9,0.693,0.746, 38,2,9,0.706,0.761,
+    38,17,19,0.865,0.901, 39,3,8,0.725,0.765, 39,16,20,0.863,0.935, 40,3,8,0.737,0.778,
+    40,11,21,0.810,0.968, 41,4,21,0.756,0.979, 42,4,21,0.767,0.988, 43,5,21,0.787,0.997,
+    44,6,21,0.806,1.005, 45,7,21,0.826,1.012, 46,8,20,0.845,1.003, 47,9,19,0.865,0.994,
+    48,10,18,0.885,0.986,
 }
 
 local function setHitbox(btn, hb)
@@ -261,77 +312,51 @@ local function setHitbox(btn, hb)
     btn.hitbox.h = hb.h
 end
 
+local function uiPrim(path, tint)
+    return Hyperspace.Resources:CreateImagePrimitiveString(
+        path, REACTOR_X, REACTOR_Y, 0,
+        tint or Graphics.GL_Color(1, 1, 1, 1), 1, false)
+end
+
 script.on_init(function(newGame)
     loadComplete[0] = false
     loadComplete[1] = false
 
-    basePrim = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_base.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
+    basePrim = uiPrim("systemUI/lily_aux_reactor2_base.png")
+    -- identical layer, tinted down: the whole panel reads as unpowered
+    basePrimDim = uiPrim("systemUI/lily_aux_reactor2_base.png",
+        Graphics.GL_Color(0.5, 0.5, 0.55, 1))
 
-    heatBg = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_heatbar_off.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    heatFill = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_heatbar_on.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
+    for _, n in ipairs(STATUS_KEYS) do
+        statusPrim[n] = uiPrim("systemUI/lily_aux_reactor2_status_" .. n .. ".png")
+    end
+    for _, n in ipairs(ARC_KEYS) do
+        arcPrim[n] = uiPrim("systemUI/lily_aux_reactor2_arc_" .. n .. ".png")
+    end
 
-    waterBg = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_waterbar_off.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    waterFill = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_waterbar_on.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
+    waterOff = uiPrim("systemUI/lily_aux_reactor2_waterbar_off.png")
+    waterOn = uiPrim("systemUI/lily_aux_reactor2_waterbar_on.png")
+    powerOff = uiPrim("systemUI/lily_aux_reactor2_powerbar_off.png")
+    powerOn = uiPrim("systemUI/lily_aux_reactor2_powerbar_on.png")
+    powerPotential = uiPrim("systemUI/lily_aux_reactor2_powerbar_on.png",
+        Graphics.GL_Color(0.42, 0.42, 0.42, 1))
 
-    powerBg = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_powerbar_off.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    powerFill = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_powerbar_on.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    powerPotential = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_powerbar_potential.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
+    rodGauge = uiPrim("systemUI/lily_aux_reactor2_rod_gauge.png")
+    rodFill = uiPrim("systemUI/lily_aux_reactor2_rod.png")
+    rodNeedleCur = uiPrim("systemUI/lily_aux_reactor2_rod_needle_cur.png")
+    rodNeedleTgt = uiPrim("systemUI/lily_aux_reactor2_rod_needle_tgt.png")
 
-    fissionBg = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_fission_off.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    fissionFill = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_fission_on.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    fissionHazard = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_fission_hazard.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
+    crtOn = uiPrim("systemUI/lily_aux_reactor2_crt_on.png")
+    crtOff = uiPrim("systemUI/lily_aux_reactor2_crt_off.png")
 
-    rodBg = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_rod_bg.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    rodFill = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_rod.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    rodNeedleL = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_rod_needle_l.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    rodNeedleR = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_rod_needle_r.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    arrowAutoOn = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_arrow_auto_on.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    arrowAutoOff = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_arrow_auto_off.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-
-    hsOn = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_heatsink_on.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    hsOff = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_heatsink_off.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    hsDisabled = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_heatsink_disabled.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-
-    statusOffline = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_status_offline.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    statusStall = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_status_stall.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    statusHeating = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_status_heating.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    statusNominal = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_status_nominal.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    statusWarning = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_status_warning.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    statusDanger = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_status_danger.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-    statusGoodbye = Hyperspace.Resources:CreateImagePrimitiveString(
-        "systemUI/lily_aux_reactor_status_goodbye.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-
-    for i = 1, 4 do
-        arrowOn[i] = Hyperspace.Resources:CreateImagePrimitiveString(
-            "systemUI/lily_aux_reactor_arrow_" .. i .. "_on.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
-        arrowOff[i] = Hyperspace.Resources:CreateImagePrimitiveString(
-            "systemUI/lily_aux_reactor_arrow_" .. i .. "_off.png", REACTOR_X, REACTOR_Y, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
+    -- button faces: 12 icons x 3 palettes, named with the engine's Button
+    -- convention (off = dim, on = lit, select2 = hot)
+    local BTN_SUFFIX = { dim = "off", lit = "on", hot = "select2" }
+    for _, icon in ipairs(BTN_ICONS) do
+        for _, pal in ipairs(BTN_PAL) do
+            btnPrim[icon .. "_" .. pal] = uiPrim(
+                "systemUI/lily_aux_reactor2_btn_" .. icon .. "_" .. BTN_SUFFIX[pal] .. ".png")
+        end
     end
 
     connectCrosshair = Hyperspace.Resources:CreateImagePrimitiveString(
@@ -440,6 +465,9 @@ end
 
 local function isHeatsinkActive(heat, shipManager)
     if hasReactorAug(shipManager, AUG_HEATSINKS) == 0 then return false end
+    -- the player can cut the loop from the panel; nil counts as connected so
+    -- existing saves keep behaving the same
+    if _state(shipManager).heatsinkConnected == false then return false end
     return heat >= NOMINAL_LIMIT
 end
 
@@ -652,8 +680,17 @@ local function get_level_description_reactor(systemId, level, tooltip)
         if state.destabilized then
             stabLine = stabLine .. " [DESTABILIZED - MELTDOWN RISK]"
         end
+        local hsLine
+        if hasReactorAug(shipManager, AUG_HEATSINKS) == 0 then
+            hsLine = "Heatsink: not fitted"
+        elseif state.heatsinkConnected == false then
+            hsLine = "Heatsink: DISCONNECTED"
+        else
+            hsLine = "Heatsink: connected"
+        end
+        local abilityLine = "Ability: " .. (state.ability or "locked")
         return string.format(
-            "\nHeat: %d (%s)\nOutput: %d/%d\nMode: %s\nWater: %d%%\nRod: %d%%\nFission: %d\nCrit: %.3f\n%s",
+            "\nHeat: %d (%s)\nOutput: %d/%d\nMode: %s\nWater: %d%%\nRod: %d%%\nFission: %d\nCrit: %.3f\n%s\n%s\n%s",
             math.floor(heat), zone.name,
             math.floor(output), math.floor(potentialOutput),
             modeLabel,
@@ -661,7 +698,9 @@ local function get_level_description_reactor(systemId, level, tooltip)
             math.floor(controlRod),
             math.floor(fission),
             crit,
-            stabLine
+            stabLine,
+            hsLine,
+            abilityLine
         )
     end
 end
@@ -672,26 +711,140 @@ script.on_internal_event(Defines.InternalEvents.GET_LEVEL_DESCRIPTION, get_level
 -- CONSTRUCT_SYSTEM_BOX
 -- ============================================================
 
+local function make_button(systemBox, key, icon, slot)
+    local btn = Hyperspace.Button()
+    btn:OnInit("systemUI/lily_aux_reactor2_btn_" .. icon,
+        Hyperspace.Point(REACTOR_X, REACTOR_Y))
+    local h = (slot == #BTN_Y) and BTN_H_TALL or BTN_H
+    setHitbox(btn, { x = BTN_X, y = BTN_Y[slot], w = BTN_W, h = h })
+    systemBox.table[key] = btn
+    return btn
+end
+
 local function construct_reactor_box(systemBox)
     if not is_reactor_box(systemBox) then return end
-    systemBox.extend.xOffset = 96
+    systemBox.extend.xOffset = CANVAS_W + 8
 
-    local btnAuto = Hyperspace.Button()
-    btnAuto:OnInit("systemUI/lily_aux_reactor_button_auto",
-        Hyperspace.Point(REACTOR_X, REACTOR_Y))
-    setHitbox(btnAuto, HITBOX_AUTO)
-    systemBox.table.btnAuto = btnAuto
-
+    make_button(systemBox, "btnAuto", "a", 1)
+    make_button(systemBox, "btnHeatsink", "x", 2)
     for i = 1, 4 do
-        local cb = Hyperspace.Button()
-        cb:OnInit("systemUI/lily_aux_reactor_button_" .. i,
-            Hyperspace.Point(REACTOR_X, REACTOR_Y))
-        setHitbox(cb, HITBOX_CABLE[i])
-        systemBox.table["cableBtn" .. i] = cb
+        make_button(systemBox, "cableBtn" .. i, tostring(i), 2 + i)
     end
+    -- one Button per ability icon so OnInit finds real files; only the current
+    -- one is drawn (they share the same slot and hitbox)
+    for _, icon in ipairs(ABILITY_KEYS) do
+        make_button(systemBox, "abilityBtn_" .. icon, icon, #BTN_Y)
+    end
+    systemBox.table.abilityIcon = "locked"
 end
 
 script.on_internal_event(Defines.InternalEvents.CONSTRUCT_SYSTEM_BOX, construct_reactor_box)
+
+-- ============================================================
+-- RENDER
+-- ============================================================
+
+-- ============================================================
+-- RENDER HELPERS
+-- ============================================================
+
+-- heat -> 0..1 sweep on the semicircular gauge. The per-zone shares mirror the
+-- proportions of the old linear bar so the gauge reads the same.
+local function heatArcFraction(heat)
+    local prevT = 0
+    for i = 1, #ARC_ZONES do
+        local z = ARC_ZONES[i]
+        if heat < z.tMax or i == #ARC_ZONES then
+            local f = (heat - prevT) / (z.tMax - prevT)
+            f = clamp(f, 0, 1)
+            return z.f0 + (z.f1 - z.f0) * f
+        end
+        prevT = z.tMax
+    end
+    return 1
+end
+
+-- Stencil the swept part of the arc. Each entry of ARC_SEGS is one ring
+-- column-run (x, y0, y1, t0, t1): t falls with y on the left arm and rises on
+-- the right arm, so the lit part of a run is contiguous from one end.
+local function stencil_arc(frac)
+    local col = Graphics.GL_Color(1, 1, 1, 1)
+    local f = clamp(frac, 0, 1)
+    for i = 1, #ARC_SEGS, 5 do
+        local x, y0, y1 = ARC_SEGS[i], ARC_SEGS[i + 1], ARC_SEGS[i + 2]
+        local t0, t1 = ARC_SEGS[i + 3], ARC_SEGS[i + 4]
+        local from, to
+        if t0 > t1 then
+            if f >= t0 then
+                from, to = y0, y1
+            elseif f > t1 then
+                -- lighting from the bottom of the run up: round the boundary up
+                -- so the gauge never shows more heat than it has
+                from = math.ceil(y0 + (f - t0) / (t1 - t0) * (y1 - y0))
+                to = y1
+            end
+        else
+            if f >= t1 then
+                from, to = y0, y1
+            elseif f > t0 then
+                from = y0
+                to = math.floor(y0 + (f - t0) / (t1 - t0) * (y1 - y0))
+            end
+        end
+        if from and to and to >= from then
+            ---@diagnostic disable-next-line: param-type-mismatch
+            Graphics.CSurface.GL_DrawRect(
+                REACTOR_X + ARC_X + x, REACTOR_Y + ARC_Y + from,
+                1, to - from + 1, col)
+        end
+    end
+end
+
+-- Stability oscillograph in the CRT: the further stability drops, the wilder
+-- the trace. Alternating columns give it the scope look.
+local function draw_oscillograph(state, broken)
+    local mid = CRT_Y + math.floor(CRT_H / 2)
+    ---@diagnostic disable-next-line: param-type-mismatch
+    Graphics.CSurface.GL_DrawRect(REACTOR_X + CRT_X, REACTOR_Y + mid, CRT_W, 1,
+        Graphics.GL_Color(0.16, 0.24, 0.28, 1))
+    if broken then return end
+    local hist = state.stabHist
+    if not hist then return end
+    local col = Graphics.GL_Color(0.36, 1, 0.27, 1)
+    for i = 1, CRT_W do
+        local v = hist[i]
+        if v then
+            local wob = 1 - clamp(v / STABILITY_MAX, 0, 1)
+            local amp = math.floor(wob * (CRT_H / 2) + 0.5)
+            if amp > 0 then
+                local up = (i % 2 == 0)
+                local y = up and (mid - amp) or mid
+                local h = up and amp or (amp - 1)
+                if h > 0 then
+                    ---@diagnostic disable-next-line: param-type-mismatch
+                    Graphics.CSurface.GL_DrawRect(REACTOR_X + CRT_X + i - 1, REACTOR_Y + y,
+                        1, h, col)
+                end
+            end
+        end
+    end
+end
+
+-- Paint the state-coloured face over the engine's own Button sprite and mark
+-- hover with a thin frame (the face palettes carry the state, not the hover).
+local function draw_button(btn, prim)
+    if prim then Graphics.CSurface.GL_RenderPrimitive(prim) end
+    if btn and btn.bHover and btn.bActive then
+        local x, y = REACTOR_X + btn.hitbox.x - 1, REACTOR_Y + btn.hitbox.y - 1
+        local w, h = btn.hitbox.w + 2, btn.hitbox.h + 2
+        local col = Graphics.GL_Color(1, 1, 0.45, 0.55)
+        ---@diagnostic disable-next-line: param-type-mismatch
+        Graphics.CSurface.GL_DrawRect(x, y, w, 1, col)
+        Graphics.CSurface.GL_DrawRect(x, y + h - 1, w, 1, col)
+        Graphics.CSurface.GL_DrawRect(x, y, 1, h, col)
+        Graphics.CSurface.GL_DrawRect(x + w - 1, y, 1, h, col)
+    end
+end
 
 -- ============================================================
 -- RENDER
@@ -717,56 +870,72 @@ local function render_reactor_box(systemBox)
     local controlRod = state.controlRod or 0
     local rodTarget = state.rodTarget or 0
     local autoMode = state.autoMode or false
+    local stability = state.stability or STABILITY_MAX
     local zone = getHeatZone(heat)
-    local hasCoolRunning = hasReactorAug(shipManager, AUG_COOLRUNNING) > 0
     local hasHsAug = hasReactorAug(shipManager, AUG_HEATSINKS) > 0
+    local hsConnected = state.heatsinkConnected ~= false
+    local ability = state.ability or "locked"
+    if not ABILITY_SET[ability] then ability = "locked" end
 
-    -- bActive
     local reactorSys = systemBox.pSystem
     local canActivate = not broken and reactorSys and not reactorSys:CompletelyDestroyed()
-    systemBox.table.btnAuto.bActive = canActivate
+    local tbl = systemBox.table
+    if tbl.btnAuto then tbl.btnAuto.bActive = canActivate end
+    if tbl.btnHeatsink then tbl.btnHeatsink.bActive = canActivate and hasHsAug end
     for i = 1, 4 do
-        local cb = systemBox.table["cableBtn" .. i]
+        local cb = tbl["cableBtn" .. i]
         if cb then cb.bActive = canActivate end
     end
+    for _, icon in ipairs(ABILITY_KEYS) do
+        local b = tbl["abilityBtn_" .. icon]
+        if b then b.bActive = canActivate and (icon == ability) end
+    end
+    tbl.abilityIcon = ability
 
-    -- 1. Base panel
-    Graphics.CSurface.GL_RenderPrimitive(basePrim)
+    -- 1. Panel chrome (the unlit heat arc lives in here)
+    Graphics.CSurface.GL_RenderPrimitive(broken and basePrimDim or basePrim)
 
-    -- 2. Bar backgrounds
-    Graphics.CSurface.GL_RenderPrimitive(heatBg)
-    Graphics.CSurface.GL_RenderPrimitive(waterBg)
-    Graphics.CSurface.GL_RenderPrimitive(powerBg)
-    Graphics.CSurface.GL_RenderPrimitive(fissionBg)
+    -- 2. Header status label: one pre-rendered sprite per state
+    local statusKey
+    if broken then
+        statusKey = "offline"
+    elseif heat < STALL_TEMP and controlRod <= 0 then
+        statusKey = "offline"
+    elseif heat < STALL_TEMP then
+        statusKey = "stall"
+    elseif (heat > NOMINAL_LIMIT and heat < WARNING_LIMIT) or fission > FISSION_DANGER
+        or stability < STABILITY_WARN_THRESH then
+        statusKey = "warning"
+    elseif (heat > WARNING_LIMIT and heat < DANGER_LIMIT) or fission > 10 * FISSION_DANGER
+        or stability < STABILITY_DANGER_THRESH or state.destabilized then
+        statusKey = "danger"
+    elseif heat < HEATING_LIMIT then
+        statusKey = "heating"
+    elseif heat < NOMINAL_LIMIT then
+        statusKey = "nominal"
+    else
+        statusKey = "goodbye"
+    end
+    Graphics.CSurface.GL_RenderPrimitive(statusPrim[statusKey])
 
-    -- 3. Heat bar fill (per-zone stencil)
-    if heat > 0 then
+    -- 3. Semicircular heat gauge: zone-coloured arc swept to the current heat
+    local arcZone = string.lower(zone.name)
+    if arcZone == "off" or not arcPrim[arcZone] then arcZone = "stall" end
+    local arcFrac = broken and 0 or heatArcFraction(heat)
+    if arcFrac > 0 then
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_SET, 1, 1)
         Graphics.CSurface.GL_ClearAll()
-        for _, z in ipairs(HEAT_ZONES) do
-            if heat <= z.tMin then break end
-            local fillW
-            if heat >= z.tMax then
-                fillW = z.w
-            else
-                fillW = z.w * (heat - z.tMin) / (z.tMax - z.tMin)
-            end
-            if fillW > 0 then
-                Graphics.CSurface.GL_DrawRect(
-                    REACTOR_X + z.px, REACTOR_Y + BAR_HEAT_Y,
-                    fillW, BAR_HEAT_H,
-                    Graphics.GL_Color(1, 1, 1, 1))
-            end
-        end
+        stencil_arc(arcFrac)
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_USE, 1, 1)
-        Graphics.CSurface.GL_RenderPrimitive(heatFill)
+        Graphics.CSurface.GL_RenderPrimitive(arcPrim[arcZone])
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_IGNORE, 1, 1)
     end
 
-    -- 4. Water bar fill (vertical bottom-up, stenciled)
+    -- 4. Water bar (bottom-up, stenciled)
+    Graphics.CSurface.GL_RenderPrimitive(waterOff)
     local waterRatio = clamp(water / MAX_WATER, 0, 1)
     if waterRatio > 0 then
         local fillH = BAR_WATER_H * waterRatio
@@ -776,152 +945,126 @@ local function render_reactor_box(systemBox)
         Graphics.CSurface.GL_DrawRect(
             REACTOR_X + BAR_WATER_X,
             REACTOR_Y + BAR_WATER_Y + BAR_WATER_H - fillH,
-            BAR_WATER_W, fillH,
-            Graphics.GL_Color(1, 1, 1, 1))
+            BAR_WATER_W, fillH, Graphics.GL_Color(1, 1, 1, 1))
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_USE, 1, 1)
-        Graphics.CSurface.GL_RenderPrimitive(waterFill)
+        Graphics.CSurface.GL_RenderPrimitive(waterOn)
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_IGNORE, 1, 1)
     end
 
-    -- 5. Power bar (24 segments × 3px = 72px bar, bottom-up)
+    -- 5. Power bar: dim ghost = potential, bright = actually routed power
+    Graphics.CSurface.GL_RenderPrimitive(powerOff)
+    local powerSegments = 24
     local potentialOutput = state.potentialOutput or 0
     local actualOutput = state.output or 0
-    local maxSegments = 24
-    local segSize = 3
-
     if potentialOutput > 0 then
-        local potSegs = math.min(potentialOutput, maxSegments)
-        local potH = potSegs * segSize
+        local potH = BAR_POWER_H * clamp(potentialOutput / powerSegments, 0, 1)
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_SET, 1, 1)
         Graphics.CSurface.GL_ClearAll()
         Graphics.CSurface.GL_DrawRect(
             REACTOR_X + BAR_POWER_X,
             REACTOR_Y + BAR_POWER_Y + BAR_POWER_H - potH,
-            BAR_POWER_W, potH,
-            Graphics.GL_Color(1, 1, 1, 1))
+            BAR_POWER_W, potH, Graphics.GL_Color(1, 1, 1, 1))
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_USE, 1, 1)
         Graphics.CSurface.GL_RenderPrimitive(powerPotential)
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_IGNORE, 1, 1)
     end
-
     if actualOutput > 0 then
-        local outSegs = math.min(actualOutput, maxSegments)
-        local outH = outSegs * segSize
+        local outH = BAR_POWER_H * clamp(actualOutput / powerSegments, 0, 1)
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_SET, 1, 1)
         Graphics.CSurface.GL_ClearAll()
         Graphics.CSurface.GL_DrawRect(
             REACTOR_X + BAR_POWER_X,
             REACTOR_Y + BAR_POWER_Y + BAR_POWER_H - outH,
-            BAR_POWER_W, outH,
-            Graphics.GL_Color(1, 1, 1, 1))
+            BAR_POWER_W, outH, Graphics.GL_Color(1, 1, 1, 1))
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_USE, 1, 1)
-        Graphics.CSurface.GL_RenderPrimitive(powerFill)
+        Graphics.CSurface.GL_RenderPrimitive(powerOn)
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_IGNORE, 1, 1)
     end
 
-    -- 6. Rod bar background
-    Graphics.CSurface.GL_RenderPrimitive(rodBg)
-
-    -- 7. Rod fill
+    -- 6. Control-rod gauge: the column retracts upward as the rod withdraws
+    Graphics.CSurface.GL_RenderPrimitive(rodGauge)
     local rodRatio = clamp(controlRod / 100, 0, 1)
-    local yOffset = -ROD_RETRACT * rodRatio
+    local rodRetract = math.floor(ROD_RETRACT * rodRatio + 0.5)
     ---@diagnostic disable-next-line: param-type-mismatch
     Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_SET, 1, 1)
     Graphics.CSurface.GL_ClearAll()
     Graphics.CSurface.GL_DrawRect(
-        REACTOR_X + ROD_CLIP_X, REACTOR_Y + ROD_CLIP_Y,
-        ROD_CLIP_W, ROD_CLIP_H,
-        Graphics.GL_Color(1, 1, 1, 1))
+        REACTOR_X + ROD_CH_X, REACTOR_Y + ROD_CH_Y,
+        ROD_CH_W, ROD_CH_H, Graphics.GL_Color(1, 1, 1, 1))
     ---@diagnostic disable-next-line: param-type-mismatch
     Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_USE, 1, 1)
     Graphics.CSurface.GL_PushMatrix()
-    Graphics.CSurface.GL_Translate(0, yOffset, 0)
+    Graphics.CSurface.GL_Translate(0, -rodRetract, 0)
     Graphics.CSurface.GL_RenderPrimitive(rodFill)
     Graphics.CSurface.GL_PopMatrix()
     ---@diagnostic disable-next-line: param-type-mismatch
     Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_IGNORE, 1, 1)
 
-    -- 8. Rod needles
-    local dyL = NEEDLE_RANGE * clamp(rodTarget / 100, 0, 1)
-    local dyR = NEEDLE_RANGE * clamp(controlRod / 100, 0, 1)
+    -- 7. Rod markers: green = commanded target, white = actual position
+    local dyTgt = math.floor(ROD_RETRACT * clamp(rodTarget / 100, 0, 1) + 0.5)
     Graphics.CSurface.GL_PushMatrix()
-    Graphics.CSurface.GL_Translate(0, -dyL, 0)
-    Graphics.CSurface.GL_RenderPrimitive(rodNeedleL)
+    Graphics.CSurface.GL_Translate(0, -dyTgt, 0)
+    Graphics.CSurface.GL_RenderPrimitive(rodNeedleTgt)
     Graphics.CSurface.GL_PopMatrix()
     Graphics.CSurface.GL_PushMatrix()
-    Graphics.CSurface.GL_Translate(0, -dyR, 0)
-    Graphics.CSurface.GL_RenderPrimitive(rodNeedleR)
+    Graphics.CSurface.GL_Translate(0, -rodRetract, 0)
+    Graphics.CSurface.GL_RenderPrimitive(rodNeedleCur)
     Graphics.CSurface.GL_PopMatrix()
 
-    -- 9. Fission gauge
-    local fissionRatio = clamp(math.log(fission / MIN_FISSION, 10) / math.log(MAX_FISSION / MIN_FISSION, 10), 0, 1)
-    local fissionDanger = fission >= FISSION_DANGER or (heat >= WARNING_LIMIT and fission > 10 * MIN_FISSION)
-    if broken then
-        Graphics.CSurface.GL_RenderPrimitive(fissionBg)
-    elseif fissionDanger then
-        Graphics.CSurface.GL_RenderPrimitive(fissionHazard)
-    else
-        Graphics.CSurface.GL_RenderPrimitive(fissionFill)
-    end
-    local needleAngle = 90 + fissionRatio * 180
-    Graphics.CSurface.GL_PushMatrix()
-    Graphics.CSurface.GL_Translate(REACTOR_X + NEEDLE_X, REACTOR_Y + NEEDLE_Y, 0)
-    Graphics.CSurface.GL_Rotate(needleAngle, 0, 0, 1)
-    Graphics.CSurface.GL_DrawRect(-1, 0, 2, 9,
-        Graphics.GL_Color(0.0, 0.0, 0.0, 1.0))
-    Graphics.CSurface.GL_PopMatrix()
+    -- 8. CRT + stability oscillograph
+    Graphics.CSurface.GL_RenderPrimitive(broken and crtOff or crtOn)
+    draw_oscillograph(state, broken)
 
-    -- 10. Status icon
-    local stability = state.stability or STABILITY_MAX
-    if broken then
-        Graphics.CSurface.GL_RenderPrimitive(statusOffline)
-    elseif heat < STALL_TEMP and controlRod <= 0 then
-        Graphics.CSurface.GL_RenderPrimitive(statusOffline)
-    elseif heat < STALL_TEMP then
-        Graphics.CSurface.GL_RenderPrimitive(statusStall)
-    elseif (heat > NOMINAL_LIMIT and heat < WARNING_LIMIT) or fission > FISSION_DANGER or stability < STABILITY_WARN_THRESH then
-        Graphics.CSurface.GL_RenderPrimitive(statusWarning)
-    elseif (heat > WARNING_LIMIT and heat < DANGER_LIMIT) or fission > 10 * FISSION_DANGER or stability < STABILITY_DANGER_THRESH or state.destabilized then
-        Graphics.CSurface.GL_RenderPrimitive(statusDanger)
-    elseif heat < HEATING_LIMIT then
-        Graphics.CSurface.GL_RenderPrimitive(statusHeating)
-    elseif heat < NOMINAL_LIMIT then
-        Graphics.CSurface.GL_RenderPrimitive(statusNominal)
-    else
-        Graphics.CSurface.GL_RenderPrimitive(statusGoodbye)
+    -- 9. Fission needle, over the core dial inside the arc
+    if not broken then
+        local fissionRatio = clamp(
+            math.log(fission / MIN_FISSION, 10) / math.log(MAX_FISSION / MIN_FISSION, 10), 0, 1)
+        local needleAngle = 90 + fissionRatio * 180
+        Graphics.CSurface.GL_PushMatrix()
+        Graphics.CSurface.GL_Translate(REACTOR_X + NEEDLE_X, REACTOR_Y + NEEDLE_Y, 0)
+        Graphics.CSurface.GL_Rotate(needleAngle, 0, 0, 1)
+        Graphics.CSurface.GL_DrawRect(-1, 0, 2, 9,
+            Graphics.GL_Color(0.0, 0.0, 0.0, 1.0))
+        Graphics.CSurface.GL_PopMatrix()
     end
 
-    -- 11. Heatsink indicator
-    if not hasHsAug then
-        Graphics.CSurface.GL_RenderPrimitive(hsDisabled)
-    elseif isHeatsinkActive(heat, shipManager) then
-        Graphics.CSurface.GL_RenderPrimitive(hsOn)
-    else
-        Graphics.CSurface.GL_RenderPrimitive(hsOff)
+    -- 10. Buttons: auto, heatsink, four cables, ability
+    if tbl.btnAuto then
+        tbl.btnAuto:OnRender()
+        draw_button(tbl.btnAuto,
+            not canActivate and btnPrim.a_dim or (autoMode and btnPrim.a_hot or btnPrim.a_lit))
     end
 
-    -- 12. Auto button + indicator
-    systemBox.table.btnAuto:OnRender()
-    Graphics.CSurface.GL_RenderPrimitive(autoMode and arrowAutoOn or arrowAutoOff)
+    if tbl.btnHeatsink then
+        tbl.btnHeatsink:OnRender()
+        draw_button(tbl.btnHeatsink,
+            (not canActivate or not hasHsAug) and btnPrim.x_dim
+            or (hsConnected and btnPrim.x_hot or btnPrim.x_lit))
+    end
 
-    -- 13. Cable buttons + arrows
     local cables = getCables(shipManager)
     for i = 1, 4 do
-        local cb = systemBox.table["cableBtn" .. i]
-        if cb then cb:OnRender() end
-        if cables[i] then
-            Graphics.CSurface.GL_RenderPrimitive(arrowOn[i])
-        else
-            Graphics.CSurface.GL_RenderPrimitive(arrowOff[i])
+        local cb = tbl["cableBtn" .. i]
+        if cb then
+            local k = tostring(i)
+            cb:OnRender()
+            draw_button(cb, not canActivate and btnPrim[k .. "_dim"]
+                or (cables[i] and btnPrim[k .. "_hot"] or btnPrim[k .. "_lit"]))
         end
+    end
+
+    local abBtn = tbl["abilityBtn_" .. ability]
+    if abBtn then
+        abBtn:OnRender()
+        draw_button(abBtn, btnPrim[ability .. "_" .. (canActivate and "lit" or "dim")])
     end
 
     mods.lilyinno.profiler.exit("react_render_sysbox")
@@ -982,9 +1125,17 @@ local function reactor_mouse_move(systemBox, x, y)
     if systemBox.table.btnAuto then
         systemBox.table.btnAuto:MouseMove(mx, my, false)
     end
+    if systemBox.table.btnHeatsink then
+        systemBox.table.btnHeatsink:MouseMove(mx, my, false)
+    end
     for i = 1, 4 do
         local cb = systemBox.table["cableBtn" .. i]
         if cb then cb:MouseMove(mx, my, false) end
+    end
+    -- all six ability keys share the slot, so keep every one's hover in sync
+    for _, icon in ipairs(ABILITY_KEYS) do
+        local b = systemBox.table["abilityBtn_" .. icon]
+        if b then b:MouseMove(mx, my, false) end
     end
 
     state._lastMouseX = mx
@@ -1013,9 +1164,19 @@ local function reactor_click(systemBox, shift)
     local state = _state(shipManager)
     if state.broken then return Defines.Chain.CONTINUE end
 
-    if systemBox.table.btnAuto.bHover and systemBox.table.btnAuto.bActive then
+    local btnAuto = systemBox.table.btnAuto
+    if btnAuto and btnAuto.bHover and btnAuto.bActive then
         state.autoMode = not (state.autoMode or false)
         state.rodTarget = state.controlRod or 0
+        return Defines.Chain.CONTINUE
+    end
+
+    local btnHs = systemBox.table.btnHeatsink
+    if btnHs and btnHs.bHover and btnHs.bActive then
+        -- connect / disconnect the heatsink loop; the cooling itself still needs
+        -- the Extra Heatsinks augment and heat above nominal
+        state.heatsinkConnected = (state.heatsinkConnected == false)
+        Hyperspace.Sounds:PlaySoundMix("lily_aux_reactor_connect", -1, false)
         return Defines.Chain.CONTINUE
     end
 
@@ -1025,6 +1186,13 @@ local function reactor_click(systemBox, shift)
             state.cableSelectMode = i
             return Defines.Chain.CONTINUE
         end
+    end
+
+    local ability = state.ability or "locked"
+    local abBtn = systemBox.table["abilityBtn_" .. ability]
+    if abBtn and abBtn.bHover and abBtn.bActive then
+        mods.lilyinno.auxreactor.useAbility()
+        return Defines.Chain.CONTINUE
     end
 
     local mx = state._lastMouseX or 0
@@ -1352,6 +1520,10 @@ local function reactor_ship_loop(shipManager)
             state.stability = stv - 1
             if state.stability <= 0 then state.destabilized = true end
         end
+        local hcv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_hsconn_" .. suffix]
+        if hcv then state.heatsinkConnected = (hcv == 2) end
+        local abv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_ability_" .. suffix]
+        if abv and ABILITY_KEYS[abv] then state.ability = ABILITY_KEYS[abv] end
         local cables = getCables(shipManager)
         for i = 1, 4 do
             local cv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_cable" .. i .. "_" .. suffix]
@@ -1454,6 +1626,23 @@ local function reactor_ship_loop(shipManager)
     end
     stability = clamp(stability, 0, STABILITY_MAX)
     state.stability = stability
+
+    -- Oscillograph history for the CRT: one sample per OSCR_SAMPLE seconds,
+    -- newest at index 1.
+    local hist = state.stabHist
+    if not hist then
+        hist = {}
+        for i = 1, OSCR_N do hist[i] = STABILITY_MAX end
+        state.stabHist = hist
+        state.stabClock = 0
+    end
+    state.stabClock = (state.stabClock or 0) + dt
+    if state.stabClock >= OSCR_SAMPLE then
+        state.stabClock = 0
+        for i = OSCR_N, 2, -1 do hist[i] = hist[i - 1] end
+        hist[1] = stability
+    end
+
     local destabilized = state.destabilized or false
     if stability <= 0 then
         state.destabilized = true
@@ -1843,6 +2032,13 @@ function mods.lilyinno.auxreactor.saveState(shipManager, suffix)
     Hyperspace.playerVariables["mods_lilyinno_auxreactor_auto_" .. suffix] = (state.autoMode and 2 or 1)
     Hyperspace.playerVariables["mods_lilyinno_auxreactor_hssat_" .. suffix] = math.floor(state.hsSaturation or 0) + 1
     Hyperspace.playerVariables["mods_lilyinno_auxreactor_stab_" .. suffix] = math.floor(state.stability or STABILITY_MAX) + 1
+    Hyperspace.playerVariables["mods_lilyinno_auxreactor_hsconn_" .. suffix] =
+        (state.heatsinkConnected == false) and 1 or 2
+    local abilityIdx = 1
+    for i, k in ipairs(ABILITY_KEYS) do
+        if k == (state.ability or "locked") then abilityIdx = i break end
+    end
+    Hyperspace.playerVariables["mods_lilyinno_auxreactor_ability_" .. suffix] = abilityIdx
     local cables = getCables(shipManager)
     for i = 1, 4 do
         Hyperspace.playerVariables["mods_lilyinno_auxreactor_cable" .. i .. "_" .. suffix] =
@@ -1861,6 +2057,42 @@ function mods.lilyinno.auxreactor.setMode(mode)
     state.controlRod = rod
     state.rodTarget = rod
 end
+
+--- Ability key: which ability is currently loaded into the panel.  The UI shows
+--- it and the button is live, but the effects themselves are not part of this
+--- pass -- register `mods.lilyinno.auxreactor.abilityEffects[name]` and the
+--- button will call it.
+--- @param name string "locked"|"rad"|"water"|"vent"|"surge"|"nuke"
+function mods.lilyinno.auxreactor.setAbility(name)
+    if not ABILITY_SET[name] then return false end
+    local shipManager = Hyperspace.ships.player
+    if not shipManager then return false end
+    _state(shipManager).ability = name
+    return true
+end
+
+function mods.lilyinno.auxreactor.getAbility()
+    local shipManager = Hyperspace.ships.player
+    if not shipManager then return "locked" end
+    return _state(shipManager).ability or "locked"
+end
+
+--- Fire the loaded ability.  The panel button is the only caller; a no-op while
+--- the key is locked or when no effect has been registered for it.
+function mods.lilyinno.auxreactor.useAbility()
+    local shipManager = Hyperspace.ships.player
+    if not shipManager then return false end
+    local state = _state(shipManager)
+    if state.broken then return false end
+    local name = state.ability or "locked"
+    if name == "locked" then return false end
+    local hook = mods.lilyinno.auxreactor.abilityEffects
+        and mods.lilyinno.auxreactor.abilityEffects[name]
+    if hook then hook(shipManager, state) end
+    return true
+end
+
+mods.lilyinno.auxreactor.abilityEffects = mods.lilyinno.auxreactor.abilityEffects or {}
 
 function mods.lilyinno.auxreactor.connectCable(cableIndex, roomId)
     local shipManager = Hyperspace.ships.player
