@@ -98,7 +98,7 @@ local rechargeTimer = {}
 rechargeTimer[0] = 0
 rechargeTimer[1] = 0
 local loadComplete = {}
--- [OPTIMIZED] Cache blueprint names for missile confirmation
+-- Cache blueprint names for missile confirmation
 if not mods.lilyinno.ecmsuite._missileNames then
     local set = {}
     local function addList(listName)

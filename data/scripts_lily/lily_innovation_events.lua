@@ -77,7 +77,7 @@ script.on_internal_event(Defines.InternalEvents.PRE_CREATE_CHOICEBOX, function(e
                     --local map = Hyperspace.App.world.starMap
                     --local worldLevel = map and map.worldLevel or 1
                     --ev = Hyperspace.Event:CreateEvent(ev.eventName, worldLevel, true)
-                    
+
                     ---@type Hyperspace.LocationEvent
                     ev = mods.lilyinno.deepCopy(ev)
                     if ev.text then

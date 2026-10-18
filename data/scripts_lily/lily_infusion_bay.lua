@@ -736,11 +736,39 @@ script.on_internal_event(Defines.InternalEvents.ON_MOUSE_L_BUTTON_DOWN, function
 end)
 --]]
 
+local function clear_active_infusions(shipManager)
+    local crewLists = { shipManager.vCrewList }
+    local otherShipManager = Hyperspace.ships(1 - shipManager.iShipId)
+    if otherShipManager then
+        crewLists[2] = otherShipManager.vCrewList
+    end
+    for i = 1, #crewLists do
+        for crew in vter(crewLists[i]) do
+            ---@type Hyperspace.CrewMember
+            crew = crew
+            if crew.iShipId == shipManager.iShipId then
+                local infData = userdata_table(crew, "mods.lilyinno.infusionbay")
+                if infData and infData.infusionType then
+                    infData.infusionType = false
+                    infData.infusionTimer = false
+                    infData.animationLoop = false
+                    infData.animation = false
+                    infData.sicknessAmount = false
+                    Hyperspace.Sounds:PlaySoundMix("lily_infusion_wearoff_1", -1, false)
+                end
+            end
+        end
+    end
+end
+local playerHadInfbay = false
+
 script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
     if mods.lilyinno.hasSystem(shipManager, SYS_INF) then
         mods.lilyinno.profiler.enter("inf_ship_loop")
         local lily_infusion_bay_system = shipManager:GetSystem(Hyperspace.ShipSystem.NameToSystemId(
             "lily_infusion_bay"))
+
+        playerHadInfbay = true
 
         local sys_inf_data = userdata_table(shipManager, "mods.lilyinno.infusionbay")
         if lily_infusion_bay_system:CompletelyDestroyed() then
@@ -854,6 +882,10 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
         mods.lilyinno.profiler.exit("inf_ship_loop")
     elseif shipManager.iShipId == 0 then
         Hyperspace.playerVariables.lily_infusion_bay = 0
+        if playerHadInfbay then
+            playerHadInfbay = false
+            clear_active_infusions(shipManager)
+        end
     end
 end)
 
@@ -1538,10 +1570,9 @@ local function activateExplosive(crew)
     local onEnemyShip = crew.iShipId ~= crew.currentShipId
     local room = crew.iRoomId
     for cr in vter(currentShipManager.vCrewList) do
-        ---@type Hyperspace.CrewMember
-        cr = cr
+        ---@cast cr Hyperspace.CrewMember
         if cr.iRoomId == crew.iRoomId and cr.iShipId ~= crew.iShipId then
-            cr:ApplyDamage(-15)
+            cr:DirectModifyHealth(-15)
         end
     end
     local dmg = Hyperspace.Damage()
@@ -1566,3 +1597,24 @@ local function activatePhoenix(crew)
     setInfusionData(crew, "phoenix", 2, "lily_phoenix_buff")
 end
 functions["phoenix"] = activatePhoenix
+
+local lastKeyDown = nil
+script.on_internal_event(Defines.InternalEvents.SYSTEM_BOX_KEY_DOWN, function(systemBox, key, shift)
+    if Hyperspace.metaVariables.lily_infusion_bay_hotkey_enabled == 0 and ((not lastKeyDown) or lastKeyDown ~= key) and is_lily_infusion_bay(systemBox) then
+        lastKeyDown = key
+        --print("press key:"..key.." shift:"..tostring(shift))
+        local shipManager = Hyperspace.ships.player
+        if not mods.lilyinno.hasSystem(Hyperspace.ships.player, SYS_INF) then return end
+        if key == 100 and shift then
+            local infsys = shipManager:GetSystem(SYS_INF)
+            infsys:DecreasePower(true)
+        elseif key == 100 then
+            local infsys = shipManager:GetSystem(SYS_INF)
+            infsys:IncreasePower(1, false)
+        end
+    end
+end)
+
+script.on_internal_event(Defines.InternalEvents.ON_KEY_UP, function(key)
+    lastKeyDown = nil
+end)

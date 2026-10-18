@@ -1162,7 +1162,7 @@ script.on_internal_event(Defines.InternalEvents.ON_MOUSE_L_BUTTON_DOWN, function
 end)
 
 -- ============================================================
--- POWER DISTRIBUTION (SET_BONUS_POWER callback)
+-- POWER DISTRIBUTION
 -- ============================================================
 
 script.on_internal_event(Defines.InternalEvents.SET_BONUS_POWER, function(system, amount)
@@ -1211,7 +1211,7 @@ script.on_internal_event(Defines.InternalEvents.SET_BONUS_POWER, function(system
 end)
 
 -- ============================================================
--- RADIATION (CALCULATE_STAT)
+-- RADIATION
 -- ============================================================
 
 ---@diagnostic disable-next-line: undefined-field
