@@ -96,6 +96,14 @@ def main():
     check(tup("ROD_RETRACT")[0] == man["rod_channel"][3] - 3,
           "ROD_RETRACT %s == channel height - 3" % const("ROD_RETRACT"))
 
+    print("6. arc clip table matches the generator output")
+    gen = open(os.path.join(HERE, "arc_geometry.lua.txt"), encoding="utf-8").read()
+    gen_nums = re.findall(r"-?\d+\.?\d*", gen.split("{", 1)[1])
+    lua_nums = re.findall(r"-?\d+\.?\d*", re.search(r"local ARC_SEGS = \{(.*?)\n\}", src, re.S).group(1))
+    check(gen_nums == lua_nums,
+          "ARC_SEGS identical (%d numbers)" % len(gen_nums))
+    check(len(gen_nums) % 5 == 0, "ARC_SEGS is a flat list of 5-tuples")
+
     print()
     if fails:
         print("%d FAILURES" % len(fails))
