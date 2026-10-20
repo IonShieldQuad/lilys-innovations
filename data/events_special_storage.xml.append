@@ -4447,3 +4447,12 @@ Incompatible with battery performance upgrades.]</text>
     <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
 </event>
 
+<!-- Base Multiverse's DROPOINT_SUPPLY_DEPOT does <event load="DROPOINT_SUPPLY_DEPOT_LIST"/>,
+     but that name is an <eventList>, not an <event>: FTL prints "Null event creation"
+     and then crashes on the null event.  Point it at a concrete member instead. -->
+<mod:findName type="event" name="DROPOINT_SUPPLY_DEPOT">
+    <mod:findLike type="event">
+        <mod:selector load="DROPOINT_SUPPLY_DEPOT_LIST"/>
+        <mod:setAttributes load="DROPOINT_SUPPLY_DEPOT_NORMAL"/>
+    </mod:findLike>
+</mod:findName>
