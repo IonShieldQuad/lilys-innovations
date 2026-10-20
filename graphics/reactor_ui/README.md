@@ -130,6 +130,23 @@ A dead reactor still holds heat, so the panel does not go blank: the heat arc
 keeps reading, the fission needle stays on its dial and the scope draws a
 flatline. Only the buttons go inert.
 
+## Tooltips
+
+Every element answers on hover, the same way the ECM suite does:
+`Hyperspace.Mouse.bForceTooltip` plus `Hyperspace.Mouse.tooltip`, with the text
+coming from `data/text_tooltips.xml.append`.
+
+* Buttons use their own `bHover`; the text is looked up per button (`auto`,
+  `scram`, `cable` with the cable number, `ability` with the ability name).
+* Everything else is a canvas-space rect in `TIP_RECTS` — status, fission dial,
+  heat arc, coolant, power, rod and stability — checked against the last mouse
+  position recorded by the mouse-move hook. A hovered button always wins.
+* The heatsink keys are rect-tested too, so they report connected / cut / needs-augment.
+* Only the header rect moves with the compact frame.
+
+`check_ui_consistency.py` fails if the Lua asks for a tooltip key that is not in
+the text append.
+
 ## Fission alarm screen
 
 The core dial swaps to an orange face when `fission >= FISSION_DANGER` (5000) or

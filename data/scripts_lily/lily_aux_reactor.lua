@@ -762,6 +762,48 @@ end
 script.on_internal_event(Defines.InternalEvents.CONSTRUCT_SYSTEM_BOX, construct_reactor_box)
 
 -- ============================================================
+-- TOOLTIPS
+-- ============================================================
+
+-- canvas-space hover rects for the parts that are not Button objects; the
+-- header one is the only rect that moves with the compact frame
+local TIP_RECTS = {
+    { x = 9,  y = 9,   w = 49, h = 12, key = "status", header = true },
+    { x = 22, y = 46,  w = 23, h = 15, key = "fission" },
+    { x = 9,  y = 37,  w = 49, h = 22, key = "heat" },
+    { x = 9,  y = 61,  w = 5,  h = 71, key = "water" },
+    { x = 16, y = 61,  w = 5,  h = 71, key = "power" },
+    { x = 22, y = 61,  w = 22, h = 57, key = "rod" },
+    { x = 24, y = 120, w = 19, h = 12, key = "stability" },
+}
+
+local function tip_text(key, state, zone, statusKey)
+    local function T(k)
+        return Hyperspace.Text:GetText("tooltip_lily_aux_reactor_" .. k)
+    end
+    if key == "status" then
+        return string.format(T("tip_status"), statusKey)
+    elseif key == "heat" then
+        return string.format(T("tip_heat"), math.floor(state.heat or 0), DANGER_LIMIT,
+            zone.name)
+    elseif key == "fission" then
+        return string.format(T("tip_fission"), math.floor(state.fission or 0), FISSION_DANGER)
+    elseif key == "water" then
+        return string.format(T("tip_water"),
+            math.floor(100 * clamp((state.water or 0) / MAX_WATER, 0, 1)))
+    elseif key == "power" then
+        return string.format(T("tip_power"), math.floor(state.output or 0),
+            math.floor(state.potentialOutput or 0))
+    elseif key == "rod" then
+        return string.format(T("tip_rod"), math.floor(state.controlRod or 0),
+            math.floor(state.rodTarget or 0))
+    elseif key == "stability" then
+        return string.format(T("tip_stability"), math.floor(state.stability or 0))
+    end
+    return nil
+end
+
+-- ============================================================
 -- RENDER
 -- ============================================================
 
@@ -1117,16 +1159,24 @@ local function render_reactor_box(systemBox)
     local scram = state.scram or false
     local b
 
+    local tip
+
     b = pick_btn(tbl, "btnAuto", autoMode)
     if b then
         b.bActive = canActivate and not scram
         b:OnRender()
+        if b.bHover then
+            tip = Hyperspace.Text:GetText("tooltip_lily_aux_reactor_btn_auto")
+        end
     end
 
     b = pick_btn(tbl, "btnScram", false)
     if b then
         b.bActive = canActivate and not scram
         b:OnRender()
+        if b.bHover then
+            tip = Hyperspace.Text:GetText("tooltip_lily_aux_reactor_btn_scram")
+        end
     end
 
     local cables = getCables(shipManager)
@@ -1135,6 +1185,10 @@ local function render_reactor_box(systemBox)
         if b then
             b.bActive = canActivate and not scram
             b:OnRender()
+            if b.bHover then
+                tip = string.format(
+                    Hyperspace.Text:GetText("tooltip_lily_aux_reactor_btn_cable"), i)
+            end
         end
     end
 
@@ -1144,6 +1198,10 @@ local function render_reactor_box(systemBox)
             if icon == ability then
                 ab.bActive = canActivate and not scram
                 ab:OnRender()
+                if ab.bHover then
+                    tip = string.format(
+                        Hyperspace.Text:GetText("tooltip_lily_aux_reactor_btn_ability"), ability)
+                end
             else
                 ab.bActive = false
                 ab.bHover = false
@@ -1151,7 +1209,35 @@ local function render_reactor_box(systemBox)
         end
     end
 
-    -- 11. heatsink row (full panel only): cut the loop, lit capsule when live
+    -- 11. hover tooltips for the gauges (a hovered button already set `tip`)
+    if not tip and state._hsHover then
+        local hsKey = "tip_hs_off"
+        if not hasHsAug then
+            hsKey = "tip_hs_aug"
+        elseif state._hsHover == "connect" then
+            hsKey = "tip_hs_on"
+        end
+        tip = Hyperspace.Text:GetText("tooltip_lily_aux_reactor_" .. hsKey)
+    end
+    if not tip then
+        local mx, my = state._lastMouseX, state._lastMouseY
+        if mx then
+            for _, r in ipairs(TIP_RECTS) do
+                local ry = r.y
+                if r.header and not hasHsAug then ry = ry + U.COMPACT_SHIFT end
+                if mx >= r.x and mx < r.x + r.w and my >= ry and my < ry + r.h then
+                    tip = tip_text(r.key, state, zone, statusKey)
+                    break
+                end
+            end
+        end
+    end
+    if tip then
+        Hyperspace.Mouse.bForceTooltip = true
+        Hyperspace.Mouse.tooltip = tip
+    end
+
+    -- 12. heatsink row (full panel only): cut the loop, lit capsule when live
     if hasHsAug then
         if not hsConnected then
             ---@diagnostic disable-next-line: param-type-mismatch

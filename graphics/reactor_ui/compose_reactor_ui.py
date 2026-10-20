@@ -208,26 +208,48 @@ def build_drawn_button(icon, palette):
 def build_fission_hazard():
     """Orange version of the core-dial screen.  The old UI swapped a
     fission_hazard sprite in there whenever heat or fission passed the safe
-    limit; the shape is taken from the frame art itself so it cannot drift."""
+    limit.
+
+    Only the dial's own pixels are emitted: the layer is mask-cut to the dial
+    silhouette (largest blob that does not touch the crop edge, holes filled), so
+    the recolour and its glow cannot bleed onto the arc or the panel around it.
+    """
+    import numpy as np
+    from scipy import ndimage
+
     base = Image.open(os.path.join(OUT, "lily_aux_reactor2_base.png")).convert("RGBA")
     x, y, w, h = FISSION_FACE
     art = base.crop((x, y, x + w, y + h))
-    px = art.load()
-    for yy in range(h):
-        for xx in range(w):
-            r, g, b, a = px[xx, yy]
-            if not a:
-                continue
-            lum = (0.3 * r + 0.6 * g + 0.1 * b) / 255.0
-            if lum < 0.5:                       # shadow -> dark brick
-                k = lum / 0.5
-                c = tuple(int(DARK[i] + (ALARM_BASE[i] - DARK[i]) * k) for i in range(3))
-            else:                               # body -> salmon, tips -> peach
-                k = (lum - 0.5) / 0.5
-                c = tuple(int(ALARM_BASE[i] + (ALARM_HOT[i] - ALARM_BASE[i]) * k)
-                          for i in range(3))
-            px[xx, yy] = c + (a,)
-    return art
+    a = np.array(art).astype(int)
+    lum = 0.3 * a[:, :, 0] + 0.6 * a[:, :, 1] + 0.1 * a[:, :, 2]
+    solid = (a[:, :, 3] > 0) & (lum > 55)
+
+    lab, n = ndimage.label(solid, structure=np.ones((3, 3)))
+    best, best_area = 0, 0
+    for i in range(1, n + 1):
+        ys, xs = np.where(lab == i)
+        if len(xs) < 40:
+            continue
+        if ys.min() == 0 or xs.min() == 0 or ys.max() == h - 1 or xs.max() == w - 1:
+            continue                              # touches the crop edge: not the dial
+        if len(xs) > best_area:
+            best, best_area = i, len(xs)
+    mask = ndimage.binary_fill_holes(lab == best) if best else solid
+
+    out = np.zeros_like(a)
+    ys, xs = np.where(mask)
+    for yy, xx in zip(ys, xs):
+        r, g, b, al = a[yy, xx]
+        l = lum[yy, xx] / 255.0
+        if l < 0.5:                                # shadow -> dark brick
+            k = l / 0.5
+            c = tuple(int(DARK[i] + (ALARM_BASE[i] - DARK[i]) * k) for i in range(3))
+        else:                                      # body -> salmon, tips -> peach
+            k = (l - 0.5) / 0.5
+            c = tuple(int(ALARM_BASE[i] + (ALARM_HOT[i] - ALARM_BASE[i]) * k)
+                      for i in range(3))
+        out[yy, xx] = c + (al,)
+    return Image.fromarray(out.astype("uint8"), "RGBA")
 
 
 def build_crt_hazard():

@@ -167,6 +167,22 @@ def main():
                           re.search(r"local ARC_SEGS = \{(.*?)\n\}", src, re.S).group(1))
     check(gen_nums == lua_nums, "ARC_SEGS identical (%d numbers)" % len(gen_nums))
 
+    print("6b. every tooltip key the panel uses exists in the text append")
+    tips = open(os.path.join(ROOT, "data", "text_tooltips.xml.append"), encoding="utf-8").read()
+    keys = set(re.findall(r'"tooltip_lily_aux_reactor_[a-z0-9_]+"', src))
+    keys = {k.strip('"') for k in keys}
+    # tip_text() builds its keys from a literal prefix plus these suffixes
+    for sfx in re.findall(r'"tooltip_lily_aux_reactor_" \.\. hsKey', src):
+        pass
+    keys |= {"tooltip_lily_aux_reactor_" + m for m in re.findall(r'T\("([a-z_]+)"\)', src)}
+    # built dynamically: "tooltip_lily_aux_reactor_" .. hsKey / "tip_" .. key
+    keys |= {"tooltip_lily_aux_reactor_tip_hs_on",
+             "tooltip_lily_aux_reactor_tip_hs_off",
+             "tooltip_lily_aux_reactor_tip_hs_aug"}
+    missing_tips = sorted(k for k in keys if ('name="%s"' % k) not in tips)
+    check(not missing_tips and len(keys) >= 12,
+          "%d tooltip keys present %s" % (len(keys), missing_tips or ""))
+
     print("7. main-chunk local budget")
     n_locals = len(re.findall(r"^local ", src, re.M))
     check(n_locals < 195, "top-level locals %d (Lua caps at 200)" % n_locals)
