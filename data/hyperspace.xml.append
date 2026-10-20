@@ -297,6 +297,14 @@
 	<aug name="EX_LILY_REACTOR_CONTAINMENT">
 		<function name="UPG_LILY_REACTOR_CONTAINMENT" value="1" useForReqs="true" warning="false"/>
 	</aug>
+	<aug name="UPG_LILY_REACTOR_AETHER"/>
+	<aug name="EX_LILY_REACTOR_AETHER">
+		<function name="UPG_LILY_REACTOR_AETHER" value="1" useForReqs="true" warning="false"/>
+	</aug>
+	<aug name="UPG_LILY_REACTOR_ABILITIES"/>
+	<aug name="EX_LILY_REACTOR_ABILITIES">
+		<function name="UPG_LILY_REACTOR_ABILITIES" value="1" useForReqs="true" warning="false"/>
+	</aug>
 	<aug name="UPG_LILY_REACTOR_HEATSINKS"/>
 	<aug name="EX_LILY_REACTOR_HEATSINKS">
 		<function name="UPG_LILY_REACTOR_HEATSINKS" value="1" useForReqs="true" warning="false"/>

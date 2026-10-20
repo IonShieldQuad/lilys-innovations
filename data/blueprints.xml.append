@@ -348,6 +348,40 @@ When the enemy is cloaked, the bonus accuracy provided by the system is doubled,
     <stackable>false</stackable>
 </augBlueprint>
 
+<augBlueprint name="UPG_LILY_REACTOR_AETHER">
+    <title>Aether Control Rod</title>
+    <desc>YOU SHOULD NEVER SEE THIS</desc>
+    <cost>0</cost>
+    <rarity>0</rarity>
+    <stackable>false</stackable>
+</augBlueprint>
+<augBlueprint name="EX_LILY_REACTOR_AETHER">
+    <title>Aether Control Rod [X]</title>
+    <desc>Fits the reactor with an aether-forged control rod. Reactivity terms are inverted: withdrawing the rod damps the core instead of driving it, coolant voiding and low temperature no longer push it hotter, and rod movement cannot spike criticality. Requires aether tech.
+
+        [X] - As an external system upgrade, this augment will provide its normal effect but take up an augment slot. Can be converted for free to the internal version under the internal upgrade menu, in the On-board Tech category.</desc>
+    <cost>60</cost>
+    <rarity>0</rarity>
+    <stackable>false</stackable>
+</augBlueprint>
+
+<augBlueprint name="UPG_LILY_REACTOR_ABILITIES">
+    <title>Reactor Abilities</title>
+    <desc>YOU SHOULD NEVER SEE THIS</desc>
+    <cost>0</cost>
+    <rarity>0</rarity>
+    <stackable>false</stackable>
+</augBlueprint>
+<augBlueprint name="EX_LILY_REACTOR_ABILITIES">
+    <title>Reactor Abilities [X]</title>
+    <desc>Unlocks the reactor's ability key and allows one ability to be installed and swapped. Available abilities: Water Dump, Radiation Vent, Surge and Nuke.
+
+        [X] - As an external system upgrade, this augment will provide its normal effect but take up an augment slot. Can be converted for free to the internal version under the internal upgrade menu, in the On-board Tech category.</desc>
+    <cost>55</cost>
+    <rarity>0</rarity>
+    <stackable>false</stackable>
+</augBlueprint>
+
 <augBlueprint name="UPG_LILY_REACTOR_HEATSINKS">
     <title>Extra Heatsinks</title>
     <desc>YOU SHOULD NEVER SEE THIS</desc>

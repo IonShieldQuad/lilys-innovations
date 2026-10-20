@@ -91,7 +91,7 @@ DARK = (0x5a, 0x1e, 0x14)
 
 ZONES = ["stall", "heating", "nominal", "warning", "danger", "meltdown"]
 STATUSES = ["offline", "stall", "nominal", "heating", "warning", "danger", "goodbye"]
-ABILITY = ["locked", "rad", "nuke", "water", "vent"]
+ABILITY = ["locked", "rad", "nuke", "water", "vent", "surge"]
 PALETTES = ["dim", "lit", "hot"]      # disabled / enabled / hover
 PAL_SUFFIX = {"dim": "off", "lit": "on", "hot": "select2"}
 TOGGLES = ("auto", "1", "2", "3", "4")
@@ -252,6 +252,39 @@ def build_fission_hazard():
     return Image.fromarray(out.astype("uint8"), "RGBA")
 
 
+def build_rod_aether():
+    """Aether control rod: same silhouette as the stock rod, recoloured black
+    with green tech highlights like the other ancient/aether gear."""
+    import numpy as np
+
+    art = Image.open(os.path.join(PARTS, "rod_black.png")).convert("RGBA")
+    a = np.array(art).astype(float)
+    lum = (0.3 * a[:, :, 0] + 0.6 * a[:, :, 1] + 0.1 * a[:, :, 2]) / 255.0
+    out = a.copy()
+    # dark body, bright green where the stock rod caught the light
+    out[:, :, 0] = np.clip(10 + 30 * lum, 0, 255)
+    out[:, :, 1] = np.clip(14 + 225 * lum ** 1.4, 0, 255)
+    out[:, :, 2] = np.clip(12 + 70 * lum, 0, 255)
+    return Image.fromarray(out.astype("uint8"), "RGBA")
+
+
+def build_hs_bright():
+    """Hot version of the heatsink capsule: the panel art carries the cold strip,
+    this layer is stencilled over it from the left as saturation builds."""
+    import numpy as np
+
+    base = Image.open(os.path.join(OUT, "lily_aux_reactor2_base.png")).convert("RGBA")
+    x, y, w, h = HS_CAPSULE
+    art = base.crop((x, y, x + w, y + h))
+    a = np.array(art).astype(float)
+    lum = (0.3 * a[:, :, 0] + 0.6 * a[:, :, 1] + 0.1 * a[:, :, 2]) / 255.0
+    out = a.copy()
+    out[:, :, 0] = np.clip(a[:, :, 0] + 130 * lum, 0, 255)
+    out[:, :, 1] = np.clip(a[:, :, 1] + 78 * lum, 0, 255)
+    out[:, :, 2] = np.clip(a[:, :, 2] + 20 * lum, 0, 255)
+    return Image.fromarray(out.astype("uint8"), "RGBA")
+
+
 def build_crt_hazard():
     """Orange alarm screen in the CRT bezel (old UI had one; the sheet does not)."""
     art = part("screen_light").copy()
@@ -322,11 +355,13 @@ def main():
     emit("lily_aux_reactor2_rod_track",
               Image.new("RGBA", (ROD_CH[2], ROD_CH[3]), ROD_EMPTY), ROD_CH[:2])
     emit("lily_aux_reactor2_rod", part("rod_black"), ROD_CH[:2])
+    emit("lily_aux_reactor2_rod_aether", build_rod_aether(), ROD_CH[:2])
     emit("lily_aux_reactor2_needle_blue", part("needle_blue"), NEEDLE_AT)
     emit("lily_aux_reactor2_needle_red", part("needle_red"),
               (NEEDLE_RIGHT_X, NEEDLE_AT[1]))
 
     emit("lily_aux_reactor2_fission_hazard", build_fission_hazard(), FISSION_FACE[:2])
+    emit("lily_aux_reactor2_hs_bright", build_hs_bright(), HS_CAPSULE[:2])
     emit("lily_aux_reactor2_crt_on", part("screen_light"), CRT[:2])
     emit("lily_aux_reactor2_crt_off", part("screen_dark"), CRT[:2])
     emit("lily_aux_reactor2_crt_hazard", build_crt_hazard(), CRT[:2])

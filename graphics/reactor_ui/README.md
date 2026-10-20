@@ -204,6 +204,34 @@ switches to the orange alarm fill.
 `ROD_GAINS_AUTO.maxUp/maxDown = 3.75/6.25` %/s and
 `ROD_GAINS_MANUAL.maxUp/maxDown = 10/20` %/s — the whole set was scaled by 1/4.
 
+## Augments
+
+| augment | effect |
+|---|---|
+| Extra Heatsinks | adds the control row + heatsink panel (compact panel without it) |
+| Containment Protocols | radiation on crew ×0.25 |
+| Reinforced Casing | 30 % chance to shrug off reactor damage, otherwise ×0.7, and half the stability penalty |
+| Aether Control Rod | inverts the reactivity terms (rod, rod speed, void, heat) and swaps the rod art for the black/green one; needs aether tech |
+| Reactor Abilities | unlocks the ability key and enables `setAbility` swaps |
+
+## Heatsink
+
+Saturation is the whole mechanic: a connected sink pulls heat but conducts worse
+as it fills (`HS_COOLING_RATE * (1 - sat/HS_SATURATION)`), and a disconnected one
+sheds faster the hotter it is. The capsule fills left to right with the bright
+art, and a green frame means the loop is connected, red means it is cut.
+
+## Abilities
+
+One key, one installed ability, per-ability cooldowns (`AB_COOLDOWN`).
+
+| ability | gate | effect |
+|---|---|---|
+| Water Dump | green zone or hotter, tank >= 10 % | burns water to dump heat; stops at green (yellow if started from green) or at 10 % water |
+| Radiation Vent | fission >= 25 % of the safe limit | blue 3-ring crew-damage burst (enemies included), ion at very high fission, dumps 12 % heat and 30 % fission |
+| Surge | output > 0 and at least one cable | +1 power to every cabled system for 8 s, at 0.35 stability/s |
+| Nuke | fission >= safe limit or heat >= 700 | detonates on the enemy ship with the meltdown AoE, then the reactor is broken, loses a level and resets |
+
 ## Known limits / re-tunables
 
 * **The six arc palettes are near-identical.** Measured: saturation 0.44–0.45 and
@@ -215,9 +243,11 @@ switches to the orange alarm fill.
 * **Arc fill resolution.** The clip is baked as column-runs; against the ideal
   angular mask it scores IoU 0.90–0.998, worst at the very start (a handful of
   pixels below heat 100).
-* **Ability effects are not implemented.** The key renders every state, is
-  clickable and persists, but `useAbility()` only calls
-  `mods.lilyinno.auxreactor.abilityEffects[name]` if one is registered.
+* **No in-game way to install or swap an ability yet.** `setAbility()` is the API
+  and it now requires the Reactor Abilities upgrade, but the storage-menu swap
+  UI (the infusion-bay-style picker) is not wired up, so the key stays locked in
+  normal play. Both new augments exist as blueprints; acquiring them from the
+  upgrade menu is part of that same work.
 * **Heatsink connect** keeps the existing rule (needs the augment, needs heat at
   or above nominal); the keys only cut or restore the loop.
 * **The main chunk is at 154 top-level locals** (Lua's cap is 200, and going over

@@ -94,7 +94,7 @@ def main():
               + ["waterbar_off", "waterbar_on", "powerbar_off", "powerbar_on",
                  "rod_gauge", "rod_track", "rod",
                  "needle_blue", "needle_red",
-                 "crt_on", "crt_off", "crt_hazard", "fission_hazard"])
+                 "crt_on", "crt_off", "crt_hazard", "fission_hazard", "hs_bright", "rod_aether"])
     for base in single:
         expected.add("lily_aux_reactor2_%s.png" % base)
     for icon in btn_keys:
