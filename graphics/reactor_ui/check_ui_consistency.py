@@ -111,6 +111,20 @@ def main():
     check("PRIM = load_prim_set()" in src, "one prim set is loaded")
     check("baseCompactPrim" in src, "the compact frame has its own primitive")
     check("COMPACT_SHIFT" in src, "compact shift constant is still referenced")
+
+    print("3b. buttons are plain engine Buttons")
+    check("btn_face" not in src and "draw_button" not in src,
+          "no manual palette / hover-frame drawing left")
+    check("b:OnRender()" in src or "ab:OnRender()" in src,
+          "buttons render themselves through OnRender")
+    check("btnAuto_n" in src and "btnAuto_t" in src,
+          "toggle slots build both variants")
+    for icon in btn_keys:
+        if icon in toggles:
+            for var in ("n", "t"):
+                f = "lily_aux_reactor2_btn_%s_%s_on.png" % (icon, var)
+                check(os.path.exists(os.path.join(UI_DIR, f)),
+                      "toggle %s has a '%s' face" % (icon, var))
     check("btnPrim" not in src, "no single-set button table left over")
     check("GL_Translate(0, -shift" not in src, "render no longer shifts the body")
 

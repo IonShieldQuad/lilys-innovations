@@ -19,8 +19,14 @@ graphics/reactorstuff.png
 
 Run in that order. `legacy/` holds the control rod, its two markers and the
 orange alarm screen, carried over from the previous UI because the sheet does not
-redraw them. `apply_lua_rev3.py` is the one-shot rewrite script that produced the
-current render block; it is kept for reference, not for re-running.
+redraw them. `apply_lua_rev3.py` / `apply_lua_rev4.py` are the one-shot rewrite
+scripts that produced the current render and button code; they are kept for
+reference, not for re-running.
+
+**Hand-tuned art.** Parts of `img/systemUI` were adjusted by hand after they were
+generated (frame art, arc palettes, rod gauge, alarm screen). Those files are the
+source now: `HAND_TUNED` in the composer makes a normal run leave them alone, and
+only `--force` regenerates them.
 
 ## Canvas convention
 
@@ -63,6 +69,23 @@ That means one set of body art serves both panels: only `base_c` and
   the tall rows 207/219. The sprite is 14 px wide: one spare column either side
   carries the 1x2 `#fbf236` toggle tab. Icons: A, X, 1-4 (all toggle-capable
   except X), then rad/vent/locked/surge on the tall rows.
+
+## Buttons
+
+They are plain `Hyperspace.Button` objects — the engine resolves `_off` /
+`_on` / `_select2` from `bActive` and `bHover` itself, so there is no palette or
+hover-frame code anywhere.
+
+* **Toggles** (auto and cables 1-4) are *two* objects in the same slot:
+  `<key>_n` is the plain face, `<key>_t` the one with the yellow side tabs.
+  Exactly one is live — `pick_btn()` returns the live one and clears the twin's
+  `bActive`/`bHover`, so the dead copy is never drawn, hovered or clickable.
+* **Ability keys never toggle**: one object per icon in the tall slot, and only
+  the equipped one is rendered.
+* Each object owns a 14 x h sprite and is placed with
+  `OnInit(prefix, Point(REACTOR_X + BTN_SPRITE_X, REACTOR_Y + BTN_Y[slot]))`;
+  its hitbox is local to the button (x=1, w=12, so the tab columns are not
+  clickable).
 * **Bars** — 5x71, 24 segments on a 3 px pitch. `bar_3`/`bar_4` are the dark/light
   blue pair (water), `bar_1`/`bar_2` the grey/gradient pair (power).
 * **Rod gauge** — 21x57; its channel is 3 px wide, 51 tall.
@@ -82,9 +105,31 @@ That means one set of body art serves both panels: only `base_c` and
 | 7 status icons | 7 pre-rendered two-line labels in the header |
 | shutdown button | **SCRAM** (`X`): rods to 0, auto off |
 | heatsink indicator | connect/disconnect keys in the heatsink row (full panel only) |
-| auto + 4 cables | `A` + `1`–`4`, toggled keys show the yellow side tabs |
-| new | ability key: locked / rad / water / vent / surge / nuke |
+| auto + 4 cables | `A` + `1`–`4`, available through the engine's Button |
+| new | ability key: locked / rad / nuke / water / vent |
 | new | CRT oscillograph + orange alarm screen on danger |
+
+## State ladder
+
+The label follows the heat zone; fission and stability can push it up a step.
+
+| label | when |
+|---|---|
+| OFFLINE | reactor at 0 — rod shut, nothing being produced |
+| STALL | blue zone (<100) with the rod still out, no meaningful fission |
+| HEATING | yellow zone (100-200): enough fission to measurably gain heat |
+| NOMINAL | green zone (200-400), nothing wrong |
+| WARNING | orange zone (400-700), fission over the safe limit (5000), or stability < 50 |
+| DANGER | red zone (700-1400), stability <= 25, or fission > 50000 |
+| GOODBYE | meltdown zone (>=1400) — past the point of recovery |
+
+## SCRAM
+
+The X key no longer snaps the rod to zero. It clears auto, sets the rod target to
+0 and drives the rod in at `SCRAM_ROD_SPEED = 250` %/s — far faster than the
+80 %/s a manual pull can do, but still a visible travel. Once the rod bottoms out
+the state is held for `SCRAM_HOLD = 5` s and then released, so the reactor can be
+started again afterwards. Auto and cable selection are disabled while it runs.
 
 ## The oscillograph
 

@@ -131,6 +131,12 @@ local MAX_HEAT_SOFT     = 3000
 
 local HEAT_AUTO_SETPOINT = (NOMINAL_LIMIT + NOMINAL_TEMP) / 2
 
+-- SCRAM: rods drive in far faster than the PID ever would, but it is still a
+-- travel.  Once the rod bottoms out the state is held for SCRAM_HOLD seconds so
+-- the reactor cannot simply be restarted on the same frame.
+local SCRAM_ROD_SPEED = 250      -- rod %/s, vs 80 for a manual pull
+local SCRAM_HOLD      = 5.0      -- seconds at rod 0 before scram clears
+
 -- Core stability
 local STABILITY_MAX              = 100
 local STABILITY_HEAT_DRAIN       = 6.0
@@ -205,7 +211,7 @@ local AUG_EX_HEATSINKS   = "EX_LILY_REACTOR_HEATSINKS"
 -- ceiling, so 42 separate locals would push it over and the engine would fail to
 -- load the whole script.
 local U = {
-    REACTOR_X = 34, REACTOR_Y = -111,      -- anchor on the system box
+    REACTOR_X = 37, REACTOR_Y = -114,      -- anchor on the system box
     PAD = 5,                                -- transparent glow margin baked in
     CANVAS_W = 67, CANVAS_H = 155,
     COMPACT_SHIFT = 10,                     -- no-heatsink panel is 10px shorter
@@ -220,12 +226,13 @@ local U = {
     ROD_RETRACT = 48,                       -- px the rod lifts at 100%
     NEEDLE_BASE_Y = 112, NEEDLE_RANGE = 48,
     HITBOX_ROD = { x = 22, y = 61, w = 22, h = 57 },
-    NEEDLE_X = 33, NEEDLE_Y = 53,           -- fission needle pivot (core dial)
+    NEEDLE_X = 33, NEEDLE_Y = 57,           -- fission needle pivot (core dial)
 
     CRT_X = 26, CRT_Y = 122, CRT_W = 15, CRT_H = 8,
     OSCR_SAMPLE = 0.2, OSCR_N = 15,
 
-    BTN_X = 46,                             -- hitbox left, sprite starts 1px earlier
+    BTN_X = 46,                             -- 12px face inside a 14px sprite
+    BTN_SPRITE_X = 45,                      -- sprite origin (1px tab column first)
     BTN_Y = { 61, 71, 81, 91, 101, 111, 121 },
     BTN_W = 12, BTN_H = 8, BTN_H_TALL = 11,
 
@@ -247,16 +254,15 @@ local BTN_PAL = { "dim", "lit", "hot" }        -- disabled / enabled / hover
 local BTN_SUFFIX = { dim = "off", lit = "on", hot = "select2" }
 
 -- ability key: locked plus the five the player can unlock
-local ABILITY_KEYS = { "locked", "rad", "water", "vent", "surge", "nuke" }
+local ABILITY_KEYS = { "locked", "rad", "nuke", "water", "vent" }
 local ABILITY_SET = {}
 for _, k in ipairs(ABILITY_KEYS) do ABILITY_SET[k] = true end
 
 -- every button icon; the ones in BTN_TOGGLES also ship a "t" variant whose two
 -- yellow side tabs mean "toggled on"
 local BTN_KEYS = { "auto", "scram", "1", "2", "3", "4",
-                   "locked", "rad", "water", "vent", "surge", "nuke" }
+                   "locked", "rad", "nuke", "water", "vent" }
 local BTN_TOGGLES = { auto = true, ["1"] = true, ["2"] = true, ["3"] = true, ["4"] = true }
-local BTN_SLOTS = { "btnAuto", "btnScram", "cableBtn1", "cableBtn2", "cableBtn3", "cableBtn4" }
 
 -- CRT trace phase, advanced once per tick so the scope animates
 local oscPhase = 0
@@ -314,13 +320,6 @@ local ARC_SEGS = {
     44,6,21,0.806,1.005, 45,7,21,0.826,1.012, 46,8,20,0.845,1.003, 47,9,19,0.865,0.994,
     48,10,18,0.885,0.986,
 }
-
-local function setHitbox(btn, hb)
-    btn.hitbox.x = hb.x
-    btn.hitbox.y = hb.y
-    btn.hitbox.w = hb.w
-    btn.hitbox.h = hb.h
-end
 
 local function uiPrim(path, tint)
     return Hyperspace.Resources:CreateImagePrimitiveString(
@@ -726,12 +725,17 @@ script.on_internal_event(Defines.InternalEvents.GET_LEVEL_DESCRIPTION, get_level
 -- CONSTRUCT_SYSTEM_BOX
 -- ============================================================
 
-local function make_button(systemBox, key, icon, slot)
+local function make_button(systemBox, key, icon, variant, slot)
     local btn = Hyperspace.Button()
-    btn:OnInit("systemUI/lily_aux_reactor2_btn_" .. icon .. "_n",
-        Hyperspace.Point(U.REACTOR_X, U.REACTOR_Y))
+    btn:OnInit("systemUI/lily_aux_reactor2_btn_" .. icon .. "_" .. variant,
+        Hyperspace.Point(U.REACTOR_X + U.BTN_SPRITE_X, U.REACTOR_Y + U.BTN_Y[slot]))
     local h = (slot == #U.BTN_Y) and U.BTN_H_TALL or U.BTN_H
-    setHitbox(btn, { x = U.BTN_X, y = U.BTN_Y[slot], w = U.BTN_W, h = h })
+    -- hitbox is local to the button: skip the 1px tab column on both sides
+    btn.hitbox.x = 1
+    btn.hitbox.y = 0
+    btn.hitbox.w = U.BTN_W
+    btn.hitbox.h = h
+    btn.bActive = false
     systemBox.table[key] = btn
     return btn
 end
@@ -740,15 +744,16 @@ local function construct_reactor_box(systemBox)
     if not is_reactor_box(systemBox) then return end
     systemBox.extend.xOffset = U.CANVAS_W + 8
 
-    make_button(systemBox, "btnAuto", "auto", 1)
-    make_button(systemBox, "btnScram", "scram", 2)
+    make_button(systemBox, "btnAuto_n", "auto", "n", 1)
+    make_button(systemBox, "btnAuto_t", "auto", "t", 1)
+    make_button(systemBox, "btnScram_n", "scram", "n", 2)
     for i = 1, 4 do
-        make_button(systemBox, "cableBtn" .. i, tostring(i), 2 + i)
+        make_button(systemBox, "cableBtn" .. i .. "_n", tostring(i), "n", 2 + i)
+        make_button(systemBox, "cableBtn" .. i .. "_t", tostring(i), "t", 2 + i)
     end
-    -- one Button per ability icon so OnInit finds real files; only the current
-    -- one is drawn (they share the same slot and hitbox)
+    -- ability keys never toggle: one object per icon, all sharing the tall slot
     for _, icon in ipairs(ABILITY_KEYS) do
-        make_button(systemBox, "abilityBtn_" .. icon, icon, #U.BTN_Y)
+        make_button(systemBox, "abilityBtn_" .. icon .. "_n", icon, "n", #U.BTN_Y)
     end
     systemBox.table.abilityIcon = "locked"
 end
@@ -876,50 +881,30 @@ local function draw_oscillograph(shipManager, state, broken, hazard)
     end
 end
 
-local function draw_button(btn, prim)
-    if prim then Graphics.CSurface.GL_RenderPrimitive(prim) end
-    if btn and btn.bHover and btn.bActive then
-        local x, y = U.REACTOR_X + btn.hitbox.x - 1, U.REACTOR_Y + btn.hitbox.y - 1
-        local w, h = btn.hitbox.w + 2, btn.hitbox.h + 2
-        local col = Graphics.GL_Color(1, 1, 0.45, 0.55)
-        ---@diagnostic disable-next-line: param-type-mismatch
-        Graphics.CSurface.GL_DrawRect(x, y, w, 1, col)
-        Graphics.CSurface.GL_DrawRect(x, y + h - 1, w, 1, col)
-        Graphics.CSurface.GL_DrawRect(x, y, 1, h, col)
-        Graphics.CSurface.GL_DrawRect(x + w - 1, y, 1, h, col)
+-- A toggle ships as two Button objects in the same slot: "<key>_n" is the plain
+-- face, "<key>_t" the one with the yellow side tabs.  Only the live one is
+-- drawn, hovered or clickable, and the engine's Button picks off/on/select2 by
+-- itself -- there is no palette handling here.
+local function pick_btn(tbl, key, on)
+    local plain, tabbed = tbl[key .. "_n"], tbl[key .. "_t"]
+    local live = (on and tabbed) or plain
+    local dead = (on and plain) or tabbed
+    if dead then
+        dead.bActive = false
+        dead.bHover = false
+    end
+    return live
+end
+
+-- Button:MouseMove wants coordinates relative to the object's own position
+local function move_btn(btn, slot, x, y)
+    if btn then
+        btn:MouseMove(x - U.REACTOR_X - U.BTN_SPRITE_X,
+                      y - U.REACTOR_Y - U.BTN_Y[slot], false)
     end
 end
 
 -- palette for a key: grey when it cannot be used, blue while hovered, else white
-local function btn_face(P, icon, variant, enabled, hovered)
-    local pal = "dim"
-    if enabled then pal = hovered and "hot" or "lit" end
-    return P.btn[icon .. "_" .. variant .. "_" .. pal]
-end
-
--- the compact panel's buttons are baked 10 px higher, so the hitboxes follow the
--- same shift; call before MouseMove and before drawing the hover frame
-local function layout_buttons(tbl, shift)
-    for i = 1, 6 do
-        local b = tbl[BTN_SLOTS[i]]
-        if b then
-            b.hitbox.x = U.BTN_X
-            b.hitbox.y = U.BTN_Y[i] - shift
-        end
-    end
-    for _, icon in ipairs(ABILITY_KEYS) do
-        local b = tbl["abilityBtn_" .. icon]
-        if b then
-            b.hitbox.x = U.BTN_X
-            b.hitbox.y = U.BTN_Y[7] - shift
-        end
-    end
-end
-
--- ============================================================
--- RENDER
--- ============================================================
-
 local function render_reactor_box(systemBox)
     mods.lilyinno.profiler.enter("react_render_sysbox")
     if not is_reactor_box(systemBox) then
@@ -956,37 +941,31 @@ local function render_reactor_box(systemBox)
     local canActivate = not broken and reactorSys and not reactorSys:CompletelyDestroyed()
     local tbl = systemBox.table
 
-    layout_buttons(tbl, shift)
-    if tbl.btnAuto then tbl.btnAuto.bActive = canActivate end
-    if tbl.btnScram then tbl.btnScram.bActive = canActivate end
-    for i = 1, 4 do
-        local cb = tbl["cableBtn" .. i]
-        if cb then cb.bActive = canActivate end
-    end
-    for _, icon in ipairs(ABILITY_KEYS) do
-        local b = tbl["abilityBtn_" .. icon]
-        if b then b.bActive = canActivate and (icon == ability) end
-    end
     tbl.abilityIcon = ability
 
     -- 1. panel chrome, with the unlit heat ring already in it
     Graphics.CSurface.GL_RenderPrimitive(hasHsAug and P.base or baseCompactPrim)
 
     -- 2. status ladder: OFFLINE STALL NOMINAL HEATING WARNING DANGER GOODBYE
+    -- the label follows the heat zone; fission and stability can push it up a
+    -- step.  idle = rod shut, so nothing is being produced at all.
     local statusKey
     if broken or (reactorSys and reactorSys:CompletelyDestroyed()) then
-        statusKey = "goodbye"
-    elseif state.destabilized or stability < STABILITY_DANGER_THRESH or heat >= DANGER_LIMIT then
-        statusKey = "danger"
-    elseif heat >= WARNING_LIMIT or fission > 10 * FISSION_DANGER
+        statusKey = "goodbye"                       -- gone
+    elseif zone.id >= 6 then
+        statusKey = "goodbye"                       -- meltdown zone: unrecoverable
+    elseif zone.id >= 5 or stability <= STABILITY_DANGER_THRESH
+        or fission > 10 * FISSION_DANGER then
+        statusKey = "danger"                        -- red zone / core about to go
+    elseif zone.id >= 4 or fission > FISSION_DANGER
         or stability < STABILITY_WARN_THRESH then
-        statusKey = "warning"
-    elseif heat >= NOMINAL_LIMIT or fission > FISSION_DANGER then
-        statusKey = "heating"
-    elseif heat >= STALL_TEMP then
-        statusKey = "nominal"
-    elseif controlRod > 0 then
-        statusKey = "stall"
+        statusKey = "warning"                       -- orange zone / over the safe limit
+    elseif zone.id >= 3 then
+        statusKey = "nominal"                       -- green zone, nothing wrong
+    elseif zone.id >= 2 then
+        statusKey = "heating"                       -- yellow zone, starting to gain heat
+    elseif zone.id >= 1 then
+        statusKey = (controlRod <= 0) and "offline" or "stall"
     else
         statusKey = "offline"
     end
@@ -1117,33 +1096,43 @@ local function render_reactor_box(systemBox)
         Graphics.CSurface.GL_PopMatrix()
     end
 
-    -- 10. buttons: auto, scram, four cables, ability
-    if tbl.btnAuto then
-        tbl.btnAuto:OnRender()
-        draw_button(tbl.btnAuto,
-            btn_face(P, "auto", autoMode and "t" or "n", canActivate, tbl.btnAuto.bHover))
+    -- 10. buttons: the engine draws off/on/select2 from bActive/bHover, so each
+    -- one is just told whether it is usable and then rendered
+    local scram = state.scram or false
+    local b
+
+    b = pick_btn(tbl, "btnAuto", autoMode)
+    if b then
+        b.bActive = canActivate and not scram
+        b:OnRender()
     end
 
-    if tbl.btnScram then
-        tbl.btnScram:OnRender()
-        draw_button(tbl.btnScram,
-            btn_face(P, "scram", "n", canActivate, tbl.btnScram.bHover))
+    b = pick_btn(tbl, "btnScram", false)
+    if b then
+        b.bActive = canActivate and not scram
+        b:OnRender()
     end
 
     local cables = getCables(shipManager)
     for i = 1, 4 do
-        local cb = tbl["cableBtn" .. i]
-        if cb then
-            local k = tostring(i)
-            cb:OnRender()
-            draw_button(cb, btn_face(P, k, cables[i] and "t" or "n", canActivate, cb.bHover))
+        b = pick_btn(tbl, "cableBtn" .. i, cables[i])
+        if b then
+            b.bActive = canActivate and not scram
+            b:OnRender()
         end
     end
 
-    local abBtn = tbl["abilityBtn_" .. ability]
-    if abBtn then
-        abBtn:OnRender()
-        draw_button(abBtn, btn_face(P, ability, "n", canActivate, abBtn.bHover))
+    for _, icon in ipairs(ABILITY_KEYS) do
+        local ab = tbl["abilityBtn_" .. icon .. "_n"]
+        if ab then
+            if icon == ability then
+                ab.bActive = canActivate and not scram
+                ab:OnRender()
+            else
+                ab.bActive = false
+                ab.bHover = false
+            end
+        end
     end
 
     -- 11. heatsink row (full panel only): cut the loop, lit capsule when live
@@ -1220,22 +1209,28 @@ local function reactor_mouse_move(systemBox, x, y)
     local state = _state(shipManager)
 
     local mx, my = x - U.REACTOR_X, y - U.REACTOR_Y
-    -- the compact panel draws everything below the header 10px higher, so shift
-    -- the mouse into unshifted layout space before hit-testing
+    local mby = my
     local hasHsAug = hasReactorAug(shipManager, AUG_HEATSINKS) > 0
     local tbl = systemBox.table
-    layout_buttons(tbl, 0)
-    local mby = my
-    if tbl.btnAuto then tbl.btnAuto:MouseMove(mx, mby, false) end
-    if tbl.btnScram then tbl.btnScram:MouseMove(mx, mby, false) end
+
+    -- only the live half of each toggle takes hover; the twin is left inert
+    move_btn(pick_btn(tbl, "btnAuto", state.autoMode), 1, x, y)
+    move_btn(pick_btn(tbl, "btnScram", false), 2, x, y)
+    local cables = getCables(shipManager)
     for i = 1, 4 do
-        local cb = tbl["cableBtn" .. i]
-        if cb then cb:MouseMove(mx, mby, false) end
+        move_btn(pick_btn(tbl, "cableBtn" .. i, cables[i]), 2 + i, x, y)
     end
-    -- all six ability keys share the slot, so keep every one's hover in sync
+    local ability = state.ability or "locked"
     for _, icon in ipairs(ABILITY_KEYS) do
-        local b = tbl["abilityBtn_" .. icon]
-        if b then b:MouseMove(mx, mby, false) end
+        local ab = tbl["abilityBtn_" .. icon .. "_n"]
+        if ab then
+            if icon == ability then
+                move_btn(ab, #U.BTN_Y, x, y)
+            else
+                ab.bHover = false
+                ab.bActive = false
+            end
+        end
     end
 
     -- heatsink keys live in the panel art, so they are hit-tested by rect
@@ -1279,19 +1274,20 @@ local function reactor_click(systemBox, shift)
     if state.broken then return Defines.Chain.CONTINUE end
     local tbl = systemBox.table
 
-    local btnAuto = tbl.btnAuto
-    if btnAuto and btnAuto.bHover and btnAuto.bActive then
+    local b = pick_btn(tbl, "btnAuto", state.autoMode)
+    if b and b.bHover and b.bActive then
         state.autoMode = not (state.autoMode or false)
         state.rodTarget = state.controlRod or 0
         return Defines.Chain.CONTINUE
     end
 
-    -- SCRAM: trip the reactor, rods fully in, auto off
-    local btnScram = tbl.btnScram
-    if btnScram and btnScram.bHover and btnScram.bActive then
+    -- SCRAM: auto off, rods drive in at SCRAM_ROD_SPEED, released 5 s after landing
+    b = pick_btn(tbl, "btnScram", false)
+    if b and b.bHover and b.bActive then
         state.autoMode = false
-        state.controlRod = 0
         state.rodTarget = 0
+        state.scram = true
+        state.scramHold = nil
         Hyperspace.Sounds:PlaySoundMix("lily_aux_reactor_connect", -1, false)
         return Defines.Chain.CONTINUE
     end
@@ -1304,8 +1300,9 @@ local function reactor_click(systemBox, shift)
         return Defines.Chain.CONTINUE
     end
 
+    local cables = getCables(shipManager)
     for i = 1, 4 do
-        local cb = tbl["cableBtn" .. i]
+        local cb = pick_btn(tbl, "cableBtn" .. i, cables[i])
         if cb and cb.bHover and cb.bActive then
             state.cableSelectMode = i
             return Defines.Chain.CONTINUE
@@ -1313,7 +1310,7 @@ local function reactor_click(systemBox, shift)
     end
 
     local ability = state.ability or "locked"
-    local abBtn = tbl["abilityBtn_" .. ability]
+    local abBtn = tbl["abilityBtn_" .. ability .. "_n"]
     if abBtn and abBtn.bHover and abBtn.bActive then
         mods.lilyinno.auxreactor.useAbility()
         return Defines.Chain.CONTINUE
@@ -1843,23 +1840,42 @@ local function reactor_ship_loop(shipManager)
         end
     end
 
-    -- ===== ROD MOVEMENT (PID tracking rodTarget) =====
+    -- ===== ROD MOVEMENT: SCRAM drives, otherwise the PID tracks rodTarget =====
     local autoMode = state.autoMode or false
     local rodTarget = state.rodTarget or 0
-    local rodGains = autoMode and ROD_GAINS_AUTO or ROD_GAINS_MANUAL
-    local rodError = rodTarget - (state.controlRod or 0)
-    local rodIntegral = state.rodIntegral or 0
-    local rodPrevError = state.rodPrevError or 0
-    local rodDeriv = (rodError - rodPrevError) / math.max(dt, 0.001)
-    local rodDelta = rodGains.kp * rodError + rodGains.ki * rodIntegral + rodGains.kd * rodDeriv
-    rodDelta = clamp(rodDelta, -rodGains.maxUp, rodGains.maxDown)
-    rodIntegral = clamp(rodIntegral + rodError * dt, -50, 50)
-    state.rodIntegral = rodIntegral
-    state.rodPrevError = rodError
-    state.controlRod = clamp((state.controlRod or 0) + rodDelta * dt, 0, 100)
-    state.rodSpeed = rodDelta
-    if state.controlRod <= 0 or state.controlRod >= 100 then
-        state.rodSpeed = 0
+    if state.scram then
+        -- drive the rod in hard, then hold at the bottom for SCRAM_HOLD seconds
+        if (state.controlRod or 0) > 0 then
+            state.rodTarget = 0
+            state.rodIntegral = 0
+            state.rodPrevError = 0
+            state.controlRod = math.max(0, (state.controlRod or 0) - SCRAM_ROD_SPEED * dt)
+            state.rodSpeed = -SCRAM_ROD_SPEED
+        else
+            state.rodSpeed = 0
+            state.scramHold = (state.scramHold or 0) + dt
+            if state.scramHold >= SCRAM_HOLD then
+                state.scram = false
+                state.scramHold = nil
+            end
+        end
+    else
+        local rodGains = autoMode and ROD_GAINS_AUTO or ROD_GAINS_MANUAL
+        local rodError = rodTarget - (state.controlRod or 0)
+        local rodIntegral = state.rodIntegral or 0
+        local rodPrevError = state.rodPrevError or 0
+        local rodDeriv = (rodError - rodPrevError) / math.max(dt, 0.001)
+        local rodDelta = rodGains.kp * rodError + rodGains.ki * rodIntegral
+            + rodGains.kd * rodDeriv
+        rodDelta = clamp(rodDelta, -rodGains.maxUp, rodGains.maxDown)
+        rodIntegral = clamp(rodIntegral + rodError * dt, -50, 50)
+        state.rodIntegral = rodIntegral
+        state.rodPrevError = rodError
+        state.controlRod = clamp((state.controlRod or 0) + rodDelta * dt, 0, 100)
+        state.rodSpeed = rodDelta
+        if state.controlRod <= 0 or state.controlRod >= 100 then
+            state.rodSpeed = 0
+        end
     end
 
     -- ===== VOID / HEAT BONUSES =====
@@ -1867,7 +1883,7 @@ local function reactor_ship_loop(shipManager)
     local heatBonus = math.max(0, heat - STALL_TEMP) / NOMINAL_LIMIT * HEAT_FISSION_COEFF
 
     -- ===== AUTO MODE: heat -> desired fission -> desired crit -> desired rod =====
-    if autoMode and not isBroken then
+    if autoMode and not isBroken and not state.scram then
         local hError = HEAT_AUTO_SETPOINT - heat
         --local desiredFission = clamp(fission + hError * 1, 10 * MIN_FISSION, FISSION_DANGER)
         local desiredFission = clamp((1 / HEAT_PER_FISSION) * (getTotalCooling(shipManager, clamp(heat, NOMINAL_TEMP, NOMINAL_LIMIT)) + math.min(2 * pwr, maxHealth * POWER_PER_LEVEL) * HEAT_PER_POWER_UNIT + hError * FISSION_GAINS_AUTO.kp), 10 * MIN_FISSION, 0.5 * FISSION_DANGER)

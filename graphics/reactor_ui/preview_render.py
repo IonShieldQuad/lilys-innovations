@@ -204,9 +204,10 @@ def render(state):
             for w in (-1, 0):
                 d.point((X + w, Y), fill=(0, 0, 0, 255))
 
+    # buttons are standalone 14 x h sprites, drawn by the engine at their slot
     for (x, y), (icon, var, enabled) in state["buttons"].items():
         pal = "lit" if enabled else "dim"
-        body.alpha_composite(layer("btn_%s_%s_%s" % (icon, var, PAL_SUFFIX[pal])), (0, dy))
+        body.alpha_composite(layer("btn_%s_%s_%s" % (icon, var, PAL_SUFFIX[pal])), (x, y + dy))
 
     c.alpha_composite(body)
     c.alpha_composite(layer("status_" + state["status"]

@@ -34,6 +34,7 @@ numbers below and `check_ui_consistency.py` keeps the two sides in sync.
 """
 import json
 import os
+import sys
 
 from PIL import Image, ImageDraw
 
@@ -59,7 +60,7 @@ BAR_P = (16, 61, 5, 71)       # power
 GAUGE = (23, 61, 21, 57)
 ROD_CH = (32, 64, 3, 51)      # rod channel inside GAUGE (3px wide, 51 tall)
 NEEDLE_AT = (23, 112)         # 8x3 markers beside the channel
-NEEDLE_PIVOT = (33, 53)       # fission needle pivot: core-dial centre (canvas)
+NEEDLE_PIVOT = (33, 57)       # fission needle pivot: core-dial centre (hand-tuned)
 NEEDLE_RIGHT_X = 36
 CRT = (24, 120, 19, 12)
 CRT_TRACE = (26, 122, 15, 8)  # live area inside the CRT screen
@@ -72,6 +73,11 @@ HS_DISCONNECT = (9, 27, 11, 11)
 HS_CONNECT = (47, 27, 11, 11)
 HS_CAPSULE = (24, 27, 19, 7)
 
+# Art that has been hand-tuned in img/systemUI since it was generated.  Those
+# files are the source now: the composer leaves them alone unless --force is
+# passed, so a routine re-run cannot silently undo the touch-ups.
+HAND_TUNED = ("base", "base_c", "arc_", "crt_hazard", "rod_gauge")
+
 BG = (0x0a, 0x16, 0x21, 255)
 ROD_EMPTY = (0x0d, 0x0d, 0x0d, 255)
 
@@ -82,7 +88,7 @@ ALARM_BASE = (0xd5, 0x48, 0x3c)
 
 ZONES = ["stall", "heating", "nominal", "warning", "danger", "meltdown"]
 STATUSES = ["offline", "stall", "nominal", "heating", "warning", "danger", "goodbye"]
-ABILITY = ["locked", "rad", "water", "vent", "surge", "nuke"]
+ABILITY = ["locked", "rad", "nuke", "water", "vent"]
 PALETTES = ["dim", "lit", "hot"]      # disabled / enabled / hover
 PAL_SUFFIX = {"dim": "off", "lit": "on", "hot": "select2"}
 TOGGLES = ("auto", "1", "2", "3", "4")
@@ -219,11 +225,22 @@ def main():
     os.makedirs(PREVIEW, exist_ok=True)
     written = []
 
-    def emit(name, art, at, dy=0):
-        canvas = Image.new("RGBA", CANVAS, (0, 0, 0, 0))
-        paste_canvas(canvas, art, (at[0], at[1] + dy))
-        canvas.save(os.path.join(OUT, name + ".png"))
-        written.append((name, (at[0], at[1] + dy), art.size))
+    force = "--force" in sys.argv
+
+    def emit(name, art, at, dy=0, sprite=False):
+        """sprite=True writes the art alone (button faces); otherwise it is baked
+        onto the shared canvas at `at`."""
+        if sprite:
+            img = art
+        else:
+            img = Image.new("RGBA", CANVAS, (0, 0, 0, 0))
+            paste_canvas(img, art, (at[0], at[1] + dy))
+        short = name.replace("lily_aux_reactor2_", "")
+        if not force and any(short.startswith(t) for t in HAND_TUNED)                 and os.path.exists(os.path.join(OUT, name + ".png")):
+            written.append((name, "kept (hand-tuned)", art.size))
+            return
+        img.save(os.path.join(OUT, name + ".png"))
+        written.append((name, (at[0], at[1] + dy) if not sprite else "sprite", art.size))
 
     def emit_both(name, art, at):
         """Full panel uses the position as given, compact the same art 10px up."""
@@ -268,6 +285,8 @@ def main():
     # three by name; palettes map off=disabled(grey), on=enabled(white),
     # select2=hover(blue).  Toggles (auto, cables) also get a "t" variant whose
     # two yellow side tabs mean "on".
+    # Buttons ship as standalone 14 x h sprites: the engine's Button draws them
+    # itself (off / on / select2 by state), so there is no canvas to bake them to.
     slots = ["auto", "scram", "1", "2", "3", "4", "ability"]
     for i, slot in enumerate(slots):
         icons = ABILITY if slot == "ability" else [slot]
@@ -280,7 +299,7 @@ def main():
                     else:
                         art = part("btn_%s_%s_%s" % (icon, var, pal))
                     emit("lily_aux_reactor2_btn_%s_%s_%s" % (icon, var, PAL_SUFFIX[pal]),
-                         art, (BTN_FACE_X - 1, BTN_Y[i]))
+                         art, (BTN_FACE_X - 1, BTN_Y[i]), sprite=True)
 
     manifest = {
         "canvas": list(CANVAS),

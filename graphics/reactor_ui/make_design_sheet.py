@@ -94,8 +94,8 @@ def main():
 
     icons = [("auto", "auto"), ("scram", "scram"), ("1", "cable 1"), ("2", "cable 2"),
              ("3", "cable 3"), ("4", "cable 4"),
-             ("locked", "locked"), ("rad", "rad"), ("water", "water*"),
-             ("vent", "vent"), ("surge", "surge"), ("nuke", "nuke*")]
+             ("locked", "locked"), ("rad", "rad"), ("nuke", "nuke*"),
+             ("water", "water*"), ("vent", "vent")]
     strip = Image.new('RGBA', (W, 156), BG)
     d = ImageDraw.Draw(strip)
     d.text((14, 6), "4. BUTTONS - 12x8 faces (12x11 ability keys) in a 14 px sprite: one spare "
