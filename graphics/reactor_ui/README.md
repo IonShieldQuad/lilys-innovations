@@ -116,8 +116,8 @@ The label follows the heat zone; fission and stability can push it up a step.
 
 | label | when |
 |---|---|
-| OFFLINE | reactor at 0 — rod shut, nothing being produced |
-| STALL | blue zone (<100) with the rod still out, no meaningful fission |
+| OFFLINE | rods at 0 **and** fission dead — reads whatever the heat is; only GOODBYE outranks it |
+| STALL | blue zone (<100) with the rod still out |
 | HEATING | yellow zone (100-200): enough fission to measurably gain heat |
 | NOMINAL | green zone (200-400), nothing wrong |
 | WARNING | orange zone (400-700), fission over the safe limit (5000), or stability < 50 |
@@ -153,6 +153,32 @@ The core dial swaps to an orange face when `fission >= FISSION_DANGER` (5000) or
 `heat >= WARNING_LIMIT` (700) with any meaningful fission — the exact rule from
 the previous implementation. The face is derived from the frame art itself
 (`FISSION_FACE`), so it cannot drift out of alignment if the panel is retouched.
+
+## Repairing a meltdown
+
+Rebuilding the core is a clean restart: heat, fission, water and the rod all go to
+zero, stability returns to full and any scram is cleared. The loop-level locals
+are cleared with the state, otherwise the same tick's physics writes the old heat
+straight back — that was why a repaired reactor used to come back hot.
+
+## Stability
+
+The core is stable while it is happy and gets progressively nastier to fly as it
+isn't:
+
+* **Green zone** — no drift at all. Stability holds.
+* **Yellow and below** — heals at `STABILITY_RECOVER_RATE` (1 %/s), and at
+  `STABILITY_RECOVER_OFFLINE` (4 %/s) when the rod is fully in.
+* **Orange and up** — drains, plus fission over the safe limit and heavy rod
+  movement add their own drains.
+
+The instability term `instab = 1 - stability/100` then feeds three things:
+
+| effect | how |
+|---|---|
+| output | `potentialOutput * (1 - 0.40 * instab)` — a fully unstable core loses 40 % |
+| auto mode | the auto loop's commanded rod wanders by up to `STABILITY_AUTO_JITTER` (18 rod %), so it hunts and trips its own rod-shock drain |
+| heat | the organic heat fluctuation is multiplied by `(1 + 2*instab)`, so the core's temperature wanders and has to be trimmed by hand |
 
 ## SCRAM
 

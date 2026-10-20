@@ -145,7 +145,10 @@ local STABILITY_ROD_SHOCK_THRESH = 40
 local STABILITY_ROD_SHOCK_DRAIN  = 0.1
 local STABILITY_DAMAGE_DRAIN     = 15
 local STABILITY_SHIPHIT_DRAIN    = 2
-local STABILITY_RECOVER_RATE     = 2.0
+local STABILITY_RECOVER_RATE     = 1.0    -- %/s, yellow zone and below
+local STABILITY_RECOVER_OFFLINE  = 4.0    -- %/s, rod fully in
+local STABILITY_AUTO_JITTER      = 18.0   -- rod % the auto loop wanders at 0 stability
+local STABILITY_OUTPUT_LOSS      = 0.40   -- share of output lost at 0 stability
 local STABILITY_NOISE_THRESH     = 70
 local STABILITY_FLUCT_MULT       = 3.0
 local STABILITY_OUTPUT_THRESH    = 50
@@ -1003,6 +1006,10 @@ local function render_reactor_box(systemBox)
         statusKey = "goodbye"                       -- gone
     elseif zone.id >= 6 then
         statusKey = "goodbye"                       -- meltdown zone: unrecoverable
+    elseif controlRod <= 0 and fission < 10 * MIN_FISSION then
+        -- rods in and the core is dead: offline reads first, whatever the heat
+        -- (only goodbye outranks it)
+        statusKey = "offline"
     elseif zone.id >= 5 or stability <= STABILITY_DANGER_THRESH
         or fission > 10 * FISSION_DANGER then
         statusKey = "danger"                        -- red zone / core about to go
@@ -1013,10 +1020,8 @@ local function render_reactor_box(systemBox)
         statusKey = "nominal"                       -- green zone, nothing wrong
     elseif zone.id >= 2 then
         statusKey = "heating"                       -- yellow zone, starting to gain heat
-    elseif zone.id >= 1 then
-        statusKey = (controlRod <= 0) and "offline" or "stall"
     else
-        statusKey = "offline"
+        statusKey = "stall"                         -- blue zone, still reacting
     end
     -- danger and beyond turn the scope into the orange alarm screen
     local hazard = statusKey == "danger" or statusKey == "goodbye"
@@ -1746,8 +1751,10 @@ local function reactor_ship_loop(shipManager)
         end
         local hcv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_hsconn_" .. suffix]
         if hcv then state.heatsinkConnected = (hcv == 2) end
-        local abv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_ability_" .. suffix]
-        if abv and ABILITY_KEYS[abv] then state.ability = ABILITY_KEYS[abv] end
+        -- nothing can unlock a reactor ability yet, so the key always starts
+        -- locked.  The saved index is deliberately not trusted: the key order has
+        -- changed between builds, so an old save would surface the wrong icon.
+        state.ability = "locked"
         local cables = getCables(shipManager)
         for i = 1, 4 do
             local cv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_cable" .. i .. "_" .. suffix]
@@ -1821,12 +1828,19 @@ local function reactor_ship_loop(shipManager)
         end
 
         if health >= maxHealth then
+            -- a rebuilt core starts from cold: clear the loop locals too, or the
+            -- physics below writes the old heat/fission straight back
             state.broken = false
+            water, heat, fission = 0, 0, 0
             state.water = 0
             state.heat = 0
             state.fission = 0
             state.controlRod = 0
             state.rodTarget = 0
+            state.stability = STABILITY_MAX
+            state.destabilized = nil
+            state.scram = false
+            state.scramHold = nil
             state.pumpStalled = nil
         else
             if heat > STALL_TEMP then
@@ -1861,11 +1875,17 @@ local function reactor_ship_loop(shipManager)
     if rodSpeedAbs > STABILITY_ROD_SHOCK_THRESH then
         stability = stability - STABILITY_ROD_SHOCK_DRAIN * (rodSpeedAbs - STABILITY_ROD_SHOCK_THRESH) * dt
     end
-    if heat < NOMINAL_LIMIT and rodSpeedAbs < STABILITY_ROD_SHOCK_THRESH then
-        stability = stability + STABILITY_RECOVER_RATE * dt
+    -- A healthy green core holds its stability: no drift either way.  Only
+    -- colder-than-green runs heal, and a shut-down reactor heals fastest.
+    if heat < HEATING_LIMIT and rodSpeedAbs < STABILITY_ROD_SHOCK_THRESH then
+        local rate = STABILITY_RECOVER_RATE
+        if (state.controlRod or 0) <= 0 then rate = STABILITY_RECOVER_OFFLINE end
+        stability = stability + rate * dt
     end
     stability = clamp(stability, 0, STABILITY_MAX)
     state.stability = stability
+    -- 0 = rock steady, 1 = the core is shaking itself apart right now
+    local instab = 1 - stability / STABILITY_MAX
 
     -- Oscillograph history for the CRT: one sample per U.OSCR_SAMPLE seconds,
     -- newest at index 1.  Kept Lua-side (not in the ship userdata) because the
@@ -2007,6 +2027,12 @@ local function reactor_ship_loop(shipManager)
         local bonus = math.max(1 + voidBonus + heatBonus, 0.01)
         local targetRodNorm = (targetCrit - K_BASE) / (K_ROD * bonus)
         state.rodTarget = clamp(targetRodNorm * 100, 10, 90)
+        -- a rattled core makes the auto loop hunt: the commanded rod starts
+        -- wandering, which then shows up as rod-shock drain and heat swings
+        if instab > 0.05 then
+            state.rodTarget = clamp(state.rodTarget
+                + (math.random() * 2 - 1) * instab * STABILITY_AUTO_JITTER, 0, 100)
+        end
     end
 
     -- ===== CRITICALITY =====
@@ -2053,7 +2079,7 @@ local function reactor_ship_loop(shipManager)
     heatNoise = heatNoise / math.max(ampSum, 0.001) * HEAT_FLUCT_AMPLITUDE
 
     local heatFromFission = fission * HEAT_PER_FISSION * dt
-    heatFromFission = heatFromFission * (1 + heatNoise)
+    heatFromFission = heatFromFission * (1 + heatNoise * (1 + 2 * instab))
 
     local heatFissionMult = 1.0
     -- if heat > 60 then
@@ -2078,10 +2104,10 @@ local function reactor_ship_loop(shipManager)
     -- Water cap: 1 water segment = 2 power segments (24 water × 2 = 48 max power)
     potentialOutput = math.min(potentialOutput, water * 0.48)
 
-    -- Low stability caps output
-    if stability < STABILITY_OUTPUT_THRESH then
-        potentialOutput = potentialOutput * (STABILITY_OUTPUT_FLOOR + (1 - STABILITY_OUTPUT_FLOOR) * stability / STABILITY_OUTPUT_THRESH)
-    end
+    -- stability costs output continuously: a steady core runs at full rating, a
+    -- shaking one bleeds up to STABILITY_OUTPUT_LOSS of it
+    potentialOutput = potentialOutput
+        * (1 - STABILITY_OUTPUT_LOSS * (1 - clamp(stability / STABILITY_MAX, 0, 1)))
 
     -- ===== POWER DISTRIBUTION: split potential output evenly across connected cables =====
     local idealAllocation = { 0, 0, 0, 0 }
