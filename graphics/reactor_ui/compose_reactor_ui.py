@@ -77,7 +77,8 @@ HS_CAPSULE = (24, 27, 19, 7)
 # Art that has been hand-tuned in img/systemUI since it was generated.  Those
 # files are the source now: the composer leaves them alone unless --force is
 # passed, so a routine re-run cannot silently undo the touch-ups.
-HAND_TUNED = ("base", "base_c", "arc_", "crt_hazard", "rod_gauge")
+HAND_TUNED = ("base", "base_c", "arc_", "crt_hazard", "rod_gauge",
+              "rod_aether", "btn_nuke_", "btn_water_")
 
 BG = (0x0a, 0x16, 0x21, 255)
 ROD_EMPTY = (0x0d, 0x0d, 0x0d, 255)

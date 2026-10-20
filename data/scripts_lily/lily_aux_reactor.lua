@@ -1327,6 +1327,8 @@ local function render_reactor_box(systemBox)
         tbl.hsBtnDisconnect.bActive = hsConnected
         if not tbl.hsBtnConnect.bActive then tbl.hsBtnConnect.bHover = false end
         if not tbl.hsBtnDisconnect.bActive then tbl.hsBtnDisconnect.bHover = false end
+        tbl.hsBtnConnect:OnRender()
+        tbl.hsBtnDisconnect:OnRender()
 
         -- resting copper, then the hot art clipped to the saturation build-up
         local cap = U.HS_CAPSULE
@@ -1436,10 +1438,20 @@ local function reactor_mouse_move(systemBox, x, y)
         end
     end
 
-    -- heatsink keys are Button objects: hover and "cannot press" come from them
-    state._hsHover = nil
+    -- heatsink keys are Button objects: MouseMove is what gives them a hover
+    -- state, and bActive is what greys them when the press makes no sense
     local hsConn, hsDisc = tbl.hsBtnConnect, tbl.hsBtnDisconnect
+    state._hsHover = nil
     if hsConn and hsDisc then
+        hsConn:MouseMove(x - U.REACTOR_X - U.HS_HIT_CONNECT.x,
+                         y - U.REACTOR_Y - U.HS_HIT_CONNECT.y, false)
+        hsDisc:MouseMove(x - U.REACTOR_X - U.HS_HIT_DISCONNECT.x,
+                         y - U.REACTOR_Y - U.HS_HIT_DISCONNECT.y, false)
+        local connected = state.heatsinkConnected ~= false
+        hsConn.bActive = hasHsAug and not connected
+        hsDisc.bActive = hasHsAug and connected
+        if not hsConn.bActive then hsConn.bHover = false end
+        if not hsDisc.bActive then hsDisc.bHover = false end
         if hsConn.bHover then state._hsHover = "connect"
         elseif hsDisc.bHover then state._hsHover = "disconnect" end
     end

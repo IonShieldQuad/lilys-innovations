@@ -78,6 +78,14 @@
         <text>Aether Fiber Clothing. [Cost: 40~, 8{, 6|]</text>
         <event load="STORAGE_CHECK_SYSTEM_AETHER_LILY_FIBER_AETHER"/>
     </mod-append:choice>
+    <mod-append:choice req="UPG_LILY_REACTOR_AETHER" lvl="1" max_group="13" blue="false" hidden="true">
+        <text>Aether Contol Rods. [ALREADY INSTALLED]</text>
+        <event load="OPTION_INVALID"/>
+    </mod-append:choice>
+    <mod-append:choice req="UPG_LILY_REACTOR_AETHER" lvl="0" max_group="13" blue="false" hidden="true">
+        <text>Aether Control Rods. [Cost: 50~, 8{, 2|]</text>
+        <event load="STORAGE_CHECK_SYSTEM_AETHER_LILY_REACTOR_AETHER"/>
+    </mod-append:choice>
         
 
 </mod:findName>
@@ -4097,8 +4105,8 @@ Incompatible with battery performance upgrades.]</text>
         <event load="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_ABILITIES"/>
     </choice>
     <choice hidden="true" blue="false">
-        <text>Back.</text>
-        <event load="STORAGE_CHECK_SYSTEM"/>
+        <text>Nevermind.</text>
+        <event load="STORAGE_CHECK_SYSTEM_LOAD"/>
     </choice>
 </event>
 
@@ -4366,6 +4374,51 @@ Incompatible with battery performance upgrades.]</text>
     <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
 </event>
 
+
+<event name="STORAGE_CHECK_SYSTEM_AETHER_LILY_REACTOR_AETHER">
+    <text>You are about to install the Aether Control Rods upgrade.
+	[Effects: Advanced reactor rods that drastically improve safety by automatically damping the reaction at high heat ot low water.]</text>
+
+    <choice req="lily_aux_reactor" lvl="6" max_group="0" blue="false" hidden="true">
+        <text>Perform the upgrade. [Cost: 50~, 8{, 2|]</text>
+        <event>
+            <text>You install the upgrade.</text>
+            <item_modify>
+                <item type="scrap" min="-50" max="-50"/>
+                <item type="fuel" min="-8" max="-8"/>
+                <item type="drones" min="-2" max="-2"/>
+            </item_modify>
+            <choice hidden="true">
+                <text>Continue...</text>
+                <event load="INSTALL_LILY_REACTOR_AETHER"/>
+            </choice>
+        </event>
+    </choice>
+    <choice req="lily_aux_reactor" lvl="0" max_lvl="5" max_group="0" blue="false" hidden="true">
+        <text>This upgrade is unavailable. You need to have Aux. Reactor lvl 6.</text>
+        <event load="OPTION_INVALID"/>
+    </choice>
+    <choice req="EX_LILY_REACTOR_AETHER" max_group="1" blue="false" hidden="true">
+        <text>Install the External Augment internally.</text>
+        <event>
+            <text>You install the upgrade.</text>
+            <remove name="EX_LILY_REACTOR_AETHER"/>
+            <choice hidden="true">
+                <text>Continue...</text>
+                <event load="INSTALL_LILY_REACTOR_AETHER"/>
+            </choice>
+        </event>
+    </choice>
+    <choice req="pilot" lvl="1" max_group="2" blue="false" hidden="true">
+        <text>Nevermind.</text>
+        <event load="STORAGE_CHECK_SYSTEM_LOAD"/>
+    </choice>
+</event>
+<event name="INSTALL_LILY_REACTOR_AETHER">
+    <variable name="loc_internal_upgrades" op="add" val="1"/>
+    <hiddenAug>UPG_LILY_REACTOR_AETHER</hiddenAug>
+    <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
+</event>
 
 
 <mod:findName type="event" name="COMBAT_CHECK_TOGGLE">
