@@ -234,29 +234,32 @@ local U = {
     HS_CAPSULE = { x = 24, y = 27, w = 19, h = 7 },
 }
 
--- primitive holders and the key lists the loader/render walk
-local basePrim, baseCompactPrim
-local statusPrim = {}
-local STATUS_KEYS = { "offline", "stall", "heating", "nominal", "warning", "danger", "goodbye" }
-local arcPrim = {}
+-- primitives are loaded twice, once per panel variant: "" is the full panel
+-- (with the heatsink row), "_c" the compact one whose body sits 10 px higher.
+-- Baking both means the render never translates and nothing can drift.
+local PRIM
+local baseCompactPrim
+
+local STATUS_KEYS = { "offline", "stall", "nominal", "heating",
+                      "warning", "danger", "goodbye" }
 local ARC_KEYS = { "stall", "heating", "nominal", "warning", "danger", "meltdown" }
-local waterOff, waterOn, powerOff, powerOn, powerPotential
-local rodGauge, rodTrack, rodFill, needleBlue, needleRed
-local crtOn, crtOff
-local btnPrim = {}
 local BTN_PAL = { "dim", "lit", "hot" }        -- disabled / enabled / hover
 local BTN_SUFFIX = { dim = "off", lit = "on", hot = "select2" }
 
--- ability key: locked + the five the sheet provides
+-- ability key: locked plus the five the player can unlock
 local ABILITY_KEYS = { "locked", "rad", "water", "vent", "surge", "nuke" }
 local ABILITY_SET = {}
 for _, k in ipairs(ABILITY_KEYS) do ABILITY_SET[k] = true end
 
--- every button icon on the sheet; the ones in BTN_TOGGLES also ship a "t"
--- variant whose two yellow side tabs mean "toggled on"
+-- every button icon; the ones in BTN_TOGGLES also ship a "t" variant whose two
+-- yellow side tabs mean "toggled on"
 local BTN_KEYS = { "auto", "scram", "1", "2", "3", "4",
                    "locked", "rad", "water", "vent", "surge", "nuke" }
 local BTN_TOGGLES = { auto = true, ["1"] = true, ["2"] = true, ["3"] = true, ["4"] = true }
+local BTN_SLOTS = { "btnAuto", "btnScram", "cableBtn1", "cableBtn2", "cableBtn3", "cableBtn4" }
+
+-- CRT trace phase, advanced once per tick so the scope animates
+local oscPhase = 0
 
 -- Explosion animation tracking
 local reactAnimations = {}
@@ -325,48 +328,51 @@ local function uiPrim(path, tint)
         tint or Graphics.GL_Color(1, 1, 1, 1), 1, false)
 end
 
-script.on_init(function(newGame)
-    loadComplete[0] = false
-    loadComplete[1] = false
-
-    basePrim = uiPrim("systemUI/lily_aux_reactor2_base.png")
-    baseCompactPrim = uiPrim("systemUI/lily_aux_reactor2_base_compact.png")
-
-    for _, n in ipairs(STATUS_KEYS) do
-        statusPrim[n] = uiPrim("systemUI/lily_aux_reactor2_status_" .. n .. ".png")
-    end
+local function load_prim_set()
+    local t = { arc = {}, btn = {}, status = {}, statusC = {} }
+    t.base = uiPrim("systemUI/lily_aux_reactor2_base.png")
     for _, n in ipairs(ARC_KEYS) do
-        arcPrim[n] = uiPrim("systemUI/lily_aux_reactor2_arc_" .. n .. ".png")
+        t.arc[n] = uiPrim("systemUI/lily_aux_reactor2_arc_" .. n .. ".png")
     end
-
-    waterOff = uiPrim("systemUI/lily_aux_reactor2_waterbar_off.png")
-    waterOn = uiPrim("systemUI/lily_aux_reactor2_waterbar_on.png")
-    powerOff = uiPrim("systemUI/lily_aux_reactor2_powerbar_off.png")
-    powerOn = uiPrim("systemUI/lily_aux_reactor2_powerbar_on.png")
-    powerPotential = uiPrim("systemUI/lily_aux_reactor2_powerbar_on.png",
+    for _, n in ipairs(STATUS_KEYS) do
+        t.status[n] = uiPrim("systemUI/lily_aux_reactor2_status_" .. n .. ".png")
+        t.statusC[n] = uiPrim("systemUI/lily_aux_reactor2_status_" .. n .. "_c.png")
+    end
+    t.waterOff = uiPrim("systemUI/lily_aux_reactor2_waterbar_off.png")
+    t.waterOn = uiPrim("systemUI/lily_aux_reactor2_waterbar_on.png")
+    t.powerOff = uiPrim("systemUI/lily_aux_reactor2_powerbar_off.png")
+    t.powerOn = uiPrim("systemUI/lily_aux_reactor2_powerbar_on.png")
+    t.powerPotential = uiPrim("systemUI/lily_aux_reactor2_powerbar_on.png",
         Graphics.GL_Color(0.42, 0.42, 0.42, 1))
-
-    rodGauge = uiPrim("systemUI/lily_aux_reactor2_rod_gauge.png")
-    rodTrack = uiPrim("systemUI/lily_aux_reactor2_rod_track.png")
-    rodFill = uiPrim("systemUI/lily_aux_reactor2_rod.png")
-    needleBlue = uiPrim("systemUI/lily_aux_reactor2_needle_blue.png")
-    needleRed = uiPrim("systemUI/lily_aux_reactor2_needle_red.png")
-
-    crtOn = uiPrim("systemUI/lily_aux_reactor2_crt_on.png")
-    crtOff = uiPrim("systemUI/lily_aux_reactor2_crt_off.png")
-
-    -- button faces: every icon x (plain | toggled) x 3 palettes, named with the
-    -- engine's Button convention (off = disabled, on = enabled, select2 = hover)
+    t.rodGauge = uiPrim("systemUI/lily_aux_reactor2_rod_gauge.png")
+    t.rodTrack = uiPrim("systemUI/lily_aux_reactor2_rod_track.png")
+    t.rodFill = uiPrim("systemUI/lily_aux_reactor2_rod.png")
+    t.needleBlue = uiPrim("systemUI/lily_aux_reactor2_needle_blue.png")
+    t.needleRed = uiPrim("systemUI/lily_aux_reactor2_needle_red.png")
+    t.crtOn = uiPrim("systemUI/lily_aux_reactor2_crt_on.png")
+    t.crtOff = uiPrim("systemUI/lily_aux_reactor2_crt_off.png")
+    t.crtHazard = uiPrim("systemUI/lily_aux_reactor2_crt_hazard.png")
     for _, icon in ipairs(BTN_KEYS) do
         local variants = BTN_TOGGLES[icon] and { "n", "t" } or { "n" }
         for _, var in ipairs(variants) do
             for _, pal in ipairs(BTN_PAL) do
-                btnPrim[icon .. "_" .. var .. "_" .. pal] = uiPrim(
-                    "systemUI/lily_aux_reactor2_btn_" .. icon .. "_" .. var .. "_"
-                    .. BTN_SUFFIX[pal] .. ".png")
+                t.btn[icon .. "_" .. var .. "_" .. pal] =
+                    uiPrim("systemUI/lily_aux_reactor2_btn_" .. icon .. "_" .. var .. "_"
+                           .. BTN_SUFFIX[pal] .. ".png")
             end
         end
     end
+    return t
+end
+
+script.on_init(function(newGame)
+    loadComplete[0] = false
+    loadComplete[1] = false
+
+    PRIM = load_prim_set()
+    -- the compact panel is only a shorter frame: it is drawn COMPACT_SHIFT px
+    -- lower so the header follows it while every gauge stays exactly in place
+    baseCompactPrim = uiPrim("systemUI/lily_aux_reactor2_base_c.png")
 
     connectCrosshair = Hyperspace.Resources:CreateImagePrimitiveString(
         "misc/crosshairs_placed_lily_aux_reactor_connect.png", -20, -20, 0, Graphics.GL_Color(1, 1, 1, 1), 1, false)
@@ -811,34 +817,65 @@ end
 -- Stability oscillograph in the CRT: a connected trace, 100% at the top of the
 -- window and 0% at the bottom, so a healthy core draws a flat high line and any
 -- wobble shows as a dip.
-local function draw_oscillograph(shipManager, state, broken)
+local function osc_color(bad)
+    -- green -> yellow -> red, every stop around 60% HSL lightness so the trace
+    -- reads the same weight whatever the colour
+    local r, g, b
+    if bad < 0.5 then
+        local k = bad * 2
+        r, g, b = 0.36 + 0.64 * k, 1.0 - 0.18 * k, 0.27 - 0.02 * k
+    else
+        local k = (bad - 0.5) * 2
+        r, g, b = 1.0, 0.82 - 0.53 * k, 0.25 - 0.02 * k
+    end
+    return Graphics.GL_Color(r, g, b, 1)
+end
+
+-- cheap coherent noise: same column + same tick bucket -> same value
+local function osc_noise(i, seed)
+    local v = math.sin(i * 12.9898 + seed * 78.233) * 43758.5453
+    return (v - math.floor(v)) * 2 - 1
+end
+
+-- Symbolic stability scope: the trace is smooth and green while the core is
+-- steady, gets rough and red as it destabilises, and scrolls so it reads live.
+local function draw_oscillograph(shipManager, state, broken, hazard)
     local mid = U.CRT_Y + math.floor(U.CRT_H / 2)
-    local base = Graphics.GL_Color(0.18, 0.26, 0.30, 1)
     ---@diagnostic disable-next-line: param-type-mismatch
-    Graphics.CSurface.GL_DrawRect(U.REACTOR_X + U.CRT_X, U.REACTOR_Y + mid, U.CRT_W, 1, base)
+    Graphics.CSurface.GL_DrawRect(U.REACTOR_X + U.CRT_X, U.REACTOR_Y + mid,
+        U.CRT_W, 1, Graphics.GL_Color(0.18, 0.26, 0.30, 1))
     if broken then return end
-    local hist = stabHist[shipManager.iShipId]
-    if not hist then return end
-    local col = (state.destabilized or (state.stability or STABILITY_MAX) < STABILITY_DANGER_THRESH)
-        and Graphics.GL_Color(1, 0.35, 0.3, 1) or Graphics.GL_Color(0.36, 1, 0.27, 1)
+
+    local stab = clamp((state.stability or STABILITY_MAX) / STABILITY_MAX, 0, 1)
+    local bad = 1 - stab
+    if hazard and bad < 0.75 then bad = 0.75 end
+
+    local col = osc_color(bad)
+    local amp = (U.CRT_H - 2) * (0.12 + 0.36 * bad)
+    local rough = bad * bad
+    local speed = 1.1 + 3.4 * bad
+    local bucket = math.floor(oscPhase * 9)
     local prevY
     for i = 1, U.CRT_W do
-        local v = clamp(hist[i] or STABILITY_MAX, 0, STABILITY_MAX)
-        local y = mid - math.floor((v / STABILITY_MAX - 0.5) * (U.CRT_H - 2) + 0.5)
+        local ph = oscPhase * speed + i * (0.55 + 0.95 * bad)
+        local smooth = math.sin(ph) * 0.65 + math.sin(ph * 2.31) * 0.25
+        local jag = osc_noise(i, bucket)
+        local v = smooth * (1 - rough) + jag * rough * 1.55
+        -- keep the pen inside the glass even at full instability
+        local y = clamp(mid - math.floor(v * amp + 0.5),
+                        U.CRT_Y + 1, U.CRT_Y + U.CRT_H - 2)
         local top, h = y, 1
         if prevY then
             top = math.min(prevY, y)
             h = math.abs(prevY - y) + 1
         end
         ---@diagnostic disable-next-line: param-type-mismatch
-        Graphics.CSurface.GL_DrawRect(U.REACTOR_X + U.CRT_X + i - 1, U.REACTOR_Y + top, 1, h, col)
+        Graphics.CSurface.GL_DrawRect(U.REACTOR_X + U.CRT_X + i - 1, U.REACTOR_Y + top,
+            1, h, col)
         prevY = y
     end
 end
 
--- Paint the state-coloured face over the engine's own Button sprite and mark
--- hover with a thin frame. Everything here uses unshifted layout coordinates:
--- the caller has already pushed the compact-layout translation.
 local function draw_button(btn, prim)
     if prim then Graphics.CSurface.GL_RenderPrimitive(prim) end
     if btn and btn.bHover and btn.bActive then
@@ -854,10 +891,29 @@ local function draw_button(btn, prim)
 end
 
 -- palette for a key: grey when it cannot be used, blue while hovered, else white
-local function btn_face(icon, variant, enabled, hovered)
+local function btn_face(P, icon, variant, enabled, hovered)
     local pal = "dim"
     if enabled then pal = hovered and "hot" or "lit" end
-    return btnPrim[icon .. "_" .. variant .. "_" .. pal]
+    return P.btn[icon .. "_" .. variant .. "_" .. pal]
+end
+
+-- the compact panel's buttons are baked 10 px higher, so the hitboxes follow the
+-- same shift; call before MouseMove and before drawing the hover frame
+local function layout_buttons(tbl, shift)
+    for i = 1, 6 do
+        local b = tbl[BTN_SLOTS[i]]
+        if b then
+            b.hitbox.x = U.BTN_X
+            b.hitbox.y = U.BTN_Y[i] - shift
+        end
+    end
+    for _, icon in ipairs(ABILITY_KEYS) do
+        local b = tbl["abilityBtn_" .. icon]
+        if b then
+            b.hitbox.x = U.BTN_X
+            b.hitbox.y = U.BTN_Y[7] - shift
+        end
+    end
 end
 
 -- ============================================================
@@ -891,13 +947,16 @@ local function render_reactor_box(systemBox)
     local ability = state.ability or "locked"
     if not ABILITY_SET[ability] then ability = "locked" end
 
-    -- the compact panel has no heatsink row, so everything below the header
-    -- moves up by U.COMPACT_SHIFT
-    local shift = hasHsAug and 0 or U.COMPACT_SHIFT
+    -- no Extra Heatsinks: the panel loses its control row, and only the frame and
+    -- header label drop by COMPACT_SHIFT -- the gauges below do not move at all
+    local shift = 0
+    local P = PRIM
 
     local reactorSys = systemBox.pSystem
     local canActivate = not broken and reactorSys and not reactorSys:CompletelyDestroyed()
     local tbl = systemBox.table
+
+    layout_buttons(tbl, shift)
     if tbl.btnAuto then tbl.btnAuto.bActive = canActivate end
     if tbl.btnScram then tbl.btnScram.bActive = canActivate end
     for i = 1, 4 do
@@ -910,41 +969,34 @@ local function render_reactor_box(systemBox)
     end
     tbl.abilityIcon = ability
 
-    -- 1. Panel chrome (the unlit heat arc lives in here)
-    Graphics.CSurface.GL_RenderPrimitive(hasHsAug and basePrim or baseCompactPrim)
+    -- 1. panel chrome, with the unlit heat ring already in it
+    Graphics.CSurface.GL_RenderPrimitive(hasHsAug and P.base or baseCompactPrim)
 
-    -- 2. Header status label: one pre-rendered sprite per state, never shifted
+    -- 2. status ladder: OFFLINE STALL NOMINAL HEATING WARNING DANGER GOODBYE
     local statusKey
-    if broken then
-        statusKey = "offline"
-    elseif heat < STALL_TEMP and controlRod <= 0 then
-        statusKey = "offline"
-    elseif heat < STALL_TEMP then
-        statusKey = "stall"
-    elseif (heat > NOMINAL_LIMIT and heat < WARNING_LIMIT) or fission > FISSION_DANGER
+    if broken or (reactorSys and reactorSys:CompletelyDestroyed()) then
+        statusKey = "goodbye"
+    elseif state.destabilized or stability < STABILITY_DANGER_THRESH or heat >= DANGER_LIMIT then
+        statusKey = "danger"
+    elseif heat >= WARNING_LIMIT or fission > 10 * FISSION_DANGER
         or stability < STABILITY_WARN_THRESH then
         statusKey = "warning"
-    elseif (heat > WARNING_LIMIT and heat < DANGER_LIMIT) or fission > 10 * FISSION_DANGER
-        or stability < STABILITY_DANGER_THRESH or state.destabilized then
-        statusKey = "danger"
-    elseif heat < HEATING_LIMIT then
+    elseif heat >= NOMINAL_LIMIT or fission > FISSION_DANGER then
         statusKey = "heating"
-    elseif heat < NOMINAL_LIMIT then
+    elseif heat >= STALL_TEMP then
         statusKey = "nominal"
+    elseif controlRod > 0 then
+        statusKey = "stall"
     else
-        statusKey = "goodbye"
+        statusKey = "offline"
     end
-    Graphics.CSurface.GL_RenderPrimitive(statusPrim[statusKey])
+    -- danger and beyond turn the scope into the orange alarm screen
+    local hazard = statusKey == "danger" or statusKey == "goodbye"
+    Graphics.CSurface.GL_RenderPrimitive(hasHsAug and P.status[statusKey] or P.statusC[statusKey])
 
-    -- everything below the header lives in the shiftable part of the panel
-    if shift > 0 then
-        Graphics.CSurface.GL_PushMatrix()
-        Graphics.CSurface.GL_Translate(0, -shift, 0)
-    end
-
-    -- 3. Semicircular heat gauge: zone-coloured arc swept to the current heat
+    -- 3. heat arc, swept to the current heat
     local arcZone = string.lower(zone.name)
-    if arcZone == "off" or not arcPrim[arcZone] then arcZone = "stall" end
+    if arcZone == "off" or not P.arc[arcZone] then arcZone = "stall" end
     local arcFrac = broken and 0 or heatArcFraction(heat)
     if arcFrac > 0 then
         ---@diagnostic disable-next-line: param-type-mismatch
@@ -953,13 +1005,13 @@ local function render_reactor_box(systemBox)
         stencil_arc(arcFrac)
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_USE, 1, 1)
-        Graphics.CSurface.GL_RenderPrimitive(arcPrim[arcZone])
+        Graphics.CSurface.GL_RenderPrimitive(P.arc[arcZone])
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_IGNORE, 1, 1)
     end
 
-    -- 4. Water bar (bottom-up, stenciled)
-    Graphics.CSurface.GL_RenderPrimitive(waterOff)
+    -- 4. water bar (bottom-up)
+    Graphics.CSurface.GL_RenderPrimitive(P.waterOff)
     local waterRatio = clamp(water / MAX_WATER, 0, 1)
     if waterRatio > 0 then
         local fillH = U.BAR_WATER_H * waterRatio
@@ -968,32 +1020,32 @@ local function render_reactor_box(systemBox)
         Graphics.CSurface.GL_ClearAll()
         Graphics.CSurface.GL_DrawRect(
             U.REACTOR_X + U.BAR_WATER_X,
-            U.REACTOR_Y + U.BAR_WATER_Y + U.BAR_WATER_H - fillH,
+            U.REACTOR_Y + U.BAR_WATER_Y - shift + U.BAR_WATER_H - fillH,
             U.BAR_WATER_W, fillH, Graphics.GL_Color(1, 1, 1, 1))
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_USE, 1, 1)
-        Graphics.CSurface.GL_RenderPrimitive(waterOn)
+        Graphics.CSurface.GL_RenderPrimitive(P.waterOn)
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_IGNORE, 1, 1)
     end
 
-    -- 5. Power bar: dim ghost = potential, bright = actually routed power
-    Graphics.CSurface.GL_RenderPrimitive(powerOff)
+    -- 5. power bar: dim ghost = potential, bright = routed power
+    Graphics.CSurface.GL_RenderPrimitive(P.powerOff)
     local powerSegments = 24
     local potentialOutput = state.potentialOutput or 0
     local actualOutput = state.output or 0
+    local powerTop = U.REACTOR_Y + U.BAR_POWER_Y - shift + U.BAR_POWER_H
     if potentialOutput > 0 then
         local potH = U.BAR_POWER_H * clamp(potentialOutput / powerSegments, 0, 1)
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_SET, 1, 1)
         Graphics.CSurface.GL_ClearAll()
         Graphics.CSurface.GL_DrawRect(
-            U.REACTOR_X + U.BAR_POWER_X,
-            U.REACTOR_Y + U.BAR_POWER_Y + U.BAR_POWER_H - potH,
+            U.REACTOR_X + U.BAR_POWER_X, powerTop - potH,
             U.BAR_POWER_W, potH, Graphics.GL_Color(1, 1, 1, 1))
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_USE, 1, 1)
-        Graphics.CSurface.GL_RenderPrimitive(powerPotential)
+        Graphics.CSurface.GL_RenderPrimitive(P.powerPotential)
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_IGNORE, 1, 1)
     end
@@ -1003,52 +1055,58 @@ local function render_reactor_box(systemBox)
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_SET, 1, 1)
         Graphics.CSurface.GL_ClearAll()
         Graphics.CSurface.GL_DrawRect(
-            U.REACTOR_X + U.BAR_POWER_X,
-            U.REACTOR_Y + U.BAR_POWER_Y + U.BAR_POWER_H - outH,
+            U.REACTOR_X + U.BAR_POWER_X, powerTop - outH,
             U.BAR_POWER_W, outH, Graphics.GL_Color(1, 1, 1, 1))
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_USE, 1, 1)
-        Graphics.CSurface.GL_RenderPrimitive(powerOn)
+        Graphics.CSurface.GL_RenderPrimitive(P.powerOn)
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_IGNORE, 1, 1)
     end
 
-    -- 6. Control-rod gauge: empty black channel, then the rod pulled up out of it
-    Graphics.CSurface.GL_RenderPrimitive(rodGauge)
-    Graphics.CSurface.GL_RenderPrimitive(rodTrack)
+    -- 6. control-rod gauge: black channel, the rod pulled up out of it
+    Graphics.CSurface.GL_RenderPrimitive(P.rodGauge)
+    Graphics.CSurface.GL_RenderPrimitive(P.rodTrack)
     local rodRatio = clamp(controlRod / 100, 0, 1)
     local rodRetract = math.floor(U.ROD_RETRACT * rodRatio + 0.5)
+    local chY = U.REACTOR_Y + U.ROD_CH_Y - shift
     ---@diagnostic disable-next-line: param-type-mismatch
     Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_SET, 1, 1)
     Graphics.CSurface.GL_ClearAll()
     Graphics.CSurface.GL_DrawRect(
-        U.REACTOR_X + U.ROD_CH_X, U.REACTOR_Y + U.ROD_CH_Y,
+        U.REACTOR_X + U.ROD_CH_X, chY,
         U.ROD_CH_W, U.ROD_CH_H, Graphics.GL_Color(1, 1, 1, 1))
     ---@diagnostic disable-next-line: param-type-mismatch
     Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_USE, 1, 1)
     Graphics.CSurface.GL_PushMatrix()
     Graphics.CSurface.GL_Translate(0, -rodRetract, 0)
-    Graphics.CSurface.GL_RenderPrimitive(rodFill)
+    Graphics.CSurface.GL_RenderPrimitive(P.rodFill)
     Graphics.CSurface.GL_PopMatrix()
     ---@diagnostic disable-next-line: param-type-mismatch
     Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_IGNORE, 1, 1)
 
-    -- 7. Rod markers: blue = commanded target, red = actual position
+    -- 7. markers: blue = commanded target, red = actual rod position
     local dyTgt = math.floor(U.ROD_RETRACT * clamp(rodTarget / 100, 0, 1) + 0.5)
     Graphics.CSurface.GL_PushMatrix()
     Graphics.CSurface.GL_Translate(0, -dyTgt, 0)
-    Graphics.CSurface.GL_RenderPrimitive(needleBlue)
+    Graphics.CSurface.GL_RenderPrimitive(P.needleBlue)
     Graphics.CSurface.GL_PopMatrix()
     Graphics.CSurface.GL_PushMatrix()
     Graphics.CSurface.GL_Translate(0, -rodRetract, 0)
-    Graphics.CSurface.GL_RenderPrimitive(needleRed)
+    Graphics.CSurface.GL_RenderPrimitive(P.needleRed)
     Graphics.CSurface.GL_PopMatrix()
 
-    -- 8. CRT + stability oscillograph
-    Graphics.CSurface.GL_RenderPrimitive(broken and crtOff or crtOn)
-    draw_oscillograph(shipManager, state, broken)
+    -- 8. CRT: dark when dead, orange alarm screen when the core is in trouble
+    if broken then
+        Graphics.CSurface.GL_RenderPrimitive(P.crtOff)
+    elseif hazard then
+        Graphics.CSurface.GL_RenderPrimitive(P.crtHazard)
+    else
+        Graphics.CSurface.GL_RenderPrimitive(P.crtOn)
+    end
+    draw_oscillograph(shipManager, state, broken, hazard)
 
-    -- 9. Fission needle, pivoting on the core dial inside the arc
+    -- 9. fission needle, pivoting on the core dial
     if not broken then
         local fissionRatio = clamp(
             math.log(fission / MIN_FISSION, 10) / math.log(MAX_FISSION / MIN_FISSION, 10), 0, 1)
@@ -1059,17 +1117,17 @@ local function render_reactor_box(systemBox)
         Graphics.CSurface.GL_PopMatrix()
     end
 
-    -- 10. Buttons: auto, scram, four cables, ability
+    -- 10. buttons: auto, scram, four cables, ability
     if tbl.btnAuto then
         tbl.btnAuto:OnRender()
         draw_button(tbl.btnAuto,
-            btn_face("auto", autoMode and "t" or "n", canActivate, tbl.btnAuto.bHover))
+            btn_face(P, "auto", autoMode and "t" or "n", canActivate, tbl.btnAuto.bHover))
     end
 
     if tbl.btnScram then
         tbl.btnScram:OnRender()
         draw_button(tbl.btnScram,
-            btn_face("scram", "n", canActivate, tbl.btnScram.bHover))
+            btn_face(P, "scram", "n", canActivate, tbl.btnScram.bHover))
     end
 
     local cables = getCables(shipManager)
@@ -1078,17 +1136,17 @@ local function render_reactor_box(systemBox)
         if cb then
             local k = tostring(i)
             cb:OnRender()
-            draw_button(cb, btn_face(k, cables[i] and "t" or "n", canActivate, cb.bHover))
+            draw_button(cb, btn_face(P, k, cables[i] and "t" or "n", canActivate, cb.bHover))
         end
     end
 
     local abBtn = tbl["abilityBtn_" .. ability]
     if abBtn then
         abBtn:OnRender()
-        draw_button(abBtn, btn_face(ability, "n", canActivate, abBtn.bHover))
+        draw_button(abBtn, btn_face(P, ability, "n", canActivate, abBtn.bHover))
     end
 
-    -- 11. Heatsink row (full panel only): cut the loop, lit capsule when live
+    -- 11. heatsink row (full panel only): cut the loop, lit capsule when live
     if hasHsAug then
         if not hsConnected then
             ---@diagnostic disable-next-line: param-type-mismatch
@@ -1106,10 +1164,6 @@ local function render_reactor_box(systemBox)
             Graphics.CSurface.GL_DrawRect(U.REACTOR_X + hb.x - 1, U.REACTOR_Y + hb.y + hb.h,
                 hb.w + 2, 1, col)
         end
-    end
-
-    if shift > 0 then
-        Graphics.CSurface.GL_PopMatrix()
     end
 
     mods.lilyinno.profiler.exit("react_render_sysbox")
@@ -1169,10 +1223,9 @@ local function reactor_mouse_move(systemBox, x, y)
     -- the compact panel draws everything below the header 10px higher, so shift
     -- the mouse into unshifted layout space before hit-testing
     local hasHsAug = hasReactorAug(shipManager, AUG_HEATSINKS) > 0
-    local shift = hasHsAug and 0 or U.COMPACT_SHIFT
-    local mby = my + shift
-
     local tbl = systemBox.table
+    layout_buttons(tbl, 0)
+    local mby = my
     if tbl.btnAuto then tbl.btnAuto:MouseMove(mx, mby, false) end
     if tbl.btnScram then tbl.btnScram:MouseMove(mx, mby, false) end
     for i = 1, 4 do
@@ -1308,6 +1361,7 @@ end)
 -- ============================================================
 
 script.on_internal_event(Defines.InternalEvents.ON_TICK, function()
+    oscPhase = oscPhase + time_increment() * 6.0
     local shipManager = Hyperspace.ships.player
     if shipManager and _state(shipManager).cableSelectMode then
         if not playerCursorRestore then

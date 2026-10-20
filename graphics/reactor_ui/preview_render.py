@@ -2,15 +2,15 @@
 """Emulate the in-game compositing order and dump preview states.
 
 Mirrors what `lily_aux_reactor.lua` draws -- including the stencil clippings
-(arc sweep, bar fill, rod retract, CRT trace) and the compact-panel shift -- so
-the previews are a fair picture of the real result rather than a hand-made mock.
-
-All emitted layers are full canvases with their art already baked at the final
-offset, so "canvas coordinates" are the only coordinates used here.
+(arc sweep, bar fill, rod retract, CRT trace) and the two baked panel variants --
+so the previews are a fair picture of the real result rather than a hand-made
+mock.  All emitted layers are full canvases with their art already baked at the
+final offset, so canvas coordinates are the only coordinates used here.
 """
 import json
 import math
 import os
+
 from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -20,7 +20,6 @@ PREVIEW = os.path.join(HERE, "preview")
 M = json.load(open(os.path.join(HERE, "ui_manifest.json")))
 
 CANVAS = tuple(M["canvas"])
-PAD = M["pad"]
 ARC = M["arc"]
 CRT_TRACE = M["crt_trace"]
 SHIFT = M["compact_shift"]
@@ -43,8 +42,8 @@ def crop_art(name):
     return img.crop(bb), (bb[0], bb[1])
 
 
-def stencil(dst, name, keep):
-    art = layer(name)
+def stencil(dst, name, keep, base=None):
+    art = (layer(name) if base is None else base.copy())
     a = art.split()[3]
     m = Image.new("L", art.size, 0)
     for y in range(art.size[1]):
@@ -56,8 +55,8 @@ def stencil(dst, name, keep):
 
 
 def arc_keep(frac):
-    px = PAD + ARC["x"] + ARC["pivot"][0]
-    py = PAD + ARC["y"] + ARC["pivot"][1]
+    px = ARC["x"] + ARC["pivot"][0]
+    py = ARC["y"] + ARC["pivot"][1]
     a0, a1 = ARC["a0"], ARC["a1"]
     aend = a0 + (a1 - a0) * max(0.0, min(1.0, frac))
 
@@ -69,11 +68,10 @@ def arc_keep(frac):
 
 def bar_keep(frac, key):
     bx, by, bw, bh = M["bars"][key]
-    top = PAD + by
     filled = bh * (1 - max(0.0, min(1.0, frac)))
 
     def keep(x, y):
-        return (PAD + bx) <= x < (PAD + bx + bw) and (y - top) >= filled
+        return bx <= x < bx + bw and (y - by) >= filled
     return keep
 
 
@@ -89,7 +87,7 @@ def dim_copy(img, k):
 
 
 BTN = M["buttons"]
-SLOTS = [(b["x"] - 1, b["y"]) for b in BTN]     # sprite origin (1px left of face)
+SLOTS = [(b["x"] - 1, b["y"]) for b in BTN]     # sprite origin (1px tab column)
 
 
 def buttons(auto_on, cables, ability, ability_on=True):
@@ -101,123 +99,153 @@ def buttons(auto_on, cables, ability, ability_on=True):
     return d
 
 
+def osc_color(bad):
+    if bad < 0.5:
+        k = bad * 2
+        return (int((0.36 + 0.64 * k) * 255), int((1.0 - 0.18 * k) * 255),
+                int((0.27 - 0.02 * k) * 255), 255)
+    k = (bad - 0.5) * 2
+    return (255, int((0.82 - 0.53 * k) * 255), int((0.25 - 0.02 * k) * 255), 255)
+
+
+def noise(i, seed):
+    v = math.sin(i * 12.9898 + seed * 78.233) * 43758.5453
+    return (v - math.floor(v)) * 2 - 1
+
+
 def render(state):
-    shift = 0 if state["heatsink"] else SHIFT
+    # compact mode only moves the frame and the header label down; the gauges,
+    # bars, rod and buttons keep their full-panel positions
+    sfx = ""
+    shift = 0
     c = Image.new("RGBA", CANVAS, (0, 0, 0, 0))
-    c.alpha_composite(layer("base" if state["heatsink"] else "base_compact"))
+    c.alpha_composite(layer("base" if state["heatsink"] else "base_c"))
 
     body = Image.new("RGBA", CANVAS, (0, 0, 0, 0))
+    dy = -shift
 
     zone = state["zone"]
     if state["heat_frac"] > 0.005:
-        stencil(body, "arc_" + zone, arc_keep(state["heat_frac"]))
+        art = layer("arc_" + zone)
+        moved = Image.new("RGBA", CANVAS, (0, 0, 0, 0))
+        moved.alpha_composite(art, (0, dy))
+        stencil(body, "", arc_keep(state["heat_frac"]), base=moved)
 
-    body.alpha_composite(layer("waterbar_off"))
+    def put(name, at=None):
+        art = layer(name)
+        body.alpha_composite(art, (0, dy) if at is None else (at[0], at[1] + dy))
+
+    put("waterbar_off")
     if state["water"] > 0.01:
-        stencil(body, "waterbar_on", bar_keep(state["water"], "water"))
-    body.alpha_composite(layer("powerbar_off"))
+        art = layer("waterbar_on")
+        moved = Image.new("RGBA", CANVAS, (0, 0, 0, 0))
+        moved.alpha_composite(art, (0, dy))
+        stencil(body, "", bar_keep(state["water"], "water"), base=moved)
+    put("powerbar_off")
     if state["power_pot"] > 0.01:
         ghost, gpos = crop_art("powerbar_on")
         ghost = dim_copy(ghost, 0.42)
         band = Image.new("RGBA", CANVAS, (0, 0, 0, 0))
-        band.alpha_composite(ghost, gpos)
-        keep = bar_keep(state["power_pot"], "power")
-        a = band.split()[3]
-        m = Image.new("L", band.size, 0)
-        for y in range(band.size[1]):
-            for x in range(band.size[0]):
-                if a.getpixel((x, y)) and keep(x, y):
-                    m.putpixel((x, y), 255)
-        band.putalpha(m)
-        body.alpha_composite(band)
+        band.alpha_composite(ghost, (gpos[0], gpos[1] + dy))
+        stencil(body, "", bar_keep(state["power_pot"], "power"), base=band)
     if state["power"] > 0.01:
-        stencil(body, "powerbar_on", bar_keep(state["power"], "power"))
+        art = layer("powerbar_on")
+        moved = Image.new("RGBA", CANVAS, (0, 0, 0, 0))
+        moved.alpha_composite(art, (0, dy))
+        stencil(body, "", bar_keep(state["power"], "power"), base=moved)
 
-    body.alpha_composite(layer("rod_gauge"))
-    body.alpha_composite(layer("rod_track"))
+    put("rod_gauge")
+    put("rod_track")
     rod, (rx, ry) = crop_art("rod")
     retract = int(round(ROD_RETRACT * state["rod"]))
     body.alpha_composite(rod.crop((0, 0, rod.width, max(1, rod.height - retract))),
-                         (rx, ry + retract))
+                         (rx, ry + dy + retract))
     blue, bp = crop_art("needle_blue")
     red, rp = crop_art("needle_red")
-    body.alpha_composite(blue, (bp[0], bp[1] - int(round(ROD_RETRACT * state["rod_tgt"]))))
-    body.alpha_composite(red, (rp[0], rp[1] - retract))
+    body.alpha_composite(blue, (bp[0], bp[1] + dy - int(round(ROD_RETRACT * state["rod_tgt"]))))
+    body.alpha_composite(red, (rp[0], rp[1] + dy - retract))
 
-    body.alpha_composite(layer("crt_off" if state["broken"] else "crt_on"))
+    if state["broken"]:
+        put("crt_off")
+    elif state.get("hazard"):
+        put("crt_hazard")
+    else:
+        put("crt_on")
+
     if not state["broken"]:
         tx, ty, tw, th = CRT_TRACE
-        tx, ty = tx + PAD, ty + PAD
-        mid = ty + th // 2
+        mid = ty + dy + th // 2
         d = ImageDraw.Draw(body)
         d.line([(tx, mid), (tx + tw - 1, mid)], fill=(0x2e, 0x42, 0x4c, 255))
+        bad = state["bad"]
+        col = osc_color(bad)
+        amp = (th - 2) * (0.12 + 0.36 * bad)
+        rough = bad * bad
+        phase = state.get("phase", 0.0)
         prev = None
-        for i, v in enumerate(state["trace"]):
-            y = mid - int(round((v - 0.5) * (th - 2)))
-            if prev is None:
-                top, h = y, 1
-            else:
-                top, h = min(prev, y), abs(prev - y) + 1
-            d.line([(tx + i, top), (tx + i, top + h - 1)], fill=(0x5c, 0xff, 0x45, 255))
+        for i in range(1, tw + 1):
+            ph = phase + i * (0.55 + 0.95 * bad)
+            smooth = math.sin(ph) * 0.65 + math.sin(ph * 2.31) * 0.25
+            jag = noise(i, 3)
+            v = smooth * (1 - rough) + jag * rough * 1.55
+            y = max(CRT_TRACE[1] + dy + 1, min(CRT_TRACE[1] + dy + CRT_TRACE[3] - 2,
+                                              mid - int(round(v * amp))))
+            top, h = (y, 1) if prev is None else (min(prev, y), abs(prev - y) + 1)
+            d.line([(tx + i - 1, top), (tx + i - 1, top + h - 1)], fill=col)
             prev = y
 
-    # fission needle from the core-dial pivot, 2x9, angle 90..270 deg
     if not state["broken"]:
         px, py = M["needle_pivot"]
         ang = math.radians(state["fission_angle"])
-        dx, dy = math.cos(ang), math.sin(ang)
+        dx, dyy = math.cos(ang), math.sin(ang)
         d = ImageDraw.Draw(body)
         for t in range(0, 10):
-            X, Y = int(round(PAD + px + dx * t)), int(round(PAD + py + dy * t))
+            X, Y = int(round(px + dx * t)), int(round(py + dy + dyy * t))
             for w in (-1, 0):
                 d.point((X + w, Y), fill=(0, 0, 0, 255))
 
     for (x, y), (icon, var, enabled) in state["buttons"].items():
         pal = "lit" if enabled else "dim"
-        body.alpha_composite(layer("btn_%s_%s_%s" % (icon, var, PAL_SUFFIX[pal])))
+        body.alpha_composite(layer("btn_%s_%s_%s" % (icon, var, PAL_SUFFIX[pal])), (0, dy))
 
-    if shift:
-        body = body.crop((0, shift, body.width, body.height))
-        padded = Image.new("RGBA", CANVAS, (0, 0, 0, 0))
-        padded.alpha_composite(body, (0, 0))
-        body = padded
     c.alpha_composite(body)
-
-    c.alpha_composite(layer("status_" + state["status"]))
+    c.alpha_composite(layer("status_" + state["status"]
+                             + ("" if state["heatsink"] else "_c")))
 
     if state["heatsink"] and not state.get("hs_connected", True):
         cap = M["heatsink"]["capsule"]
-        d = ImageDraw.Draw(c)
-        d.rectangle([cap[0] + PAD, cap[1] + PAD,
-                     cap[0] + PAD + cap[2] - 1, cap[1] + PAD + cap[3] - 1],
-                    fill=(10, 15, 20, 210))
+        ImageDraw.Draw(c).rectangle([cap[0], cap[1], cap[0] + cap[2] - 1,
+                                     cap[1] + cap[3] - 1], fill=(10, 15, 20, 210))
     return c
-
-
-def wave(n, amp, phase=0.0):
-    """stability trace samples in 0..1, 1 = fully stable"""
-    return [1 - amp * (0.5 + 0.5 * math.sin(phase + i * 0.8)) for i in range(n)]
 
 
 STATES = {
     "nominal": dict(zone="nominal", heat_frac=0.5, status="nominal", water=0.72,
-                    power=0.55, power_pot=0.78, rod=0.45, rod_tgt=0.55,
-                    broken=False, heatsink=True, fission_angle=200, trace=wave(15, 0.08),
+                    power=0.55, power_pot=0.78, rod=0.45, rod_tgt=0.55, bad=0.08,
+                    broken=False, heatsink=True, fission_angle=200,
                     buttons=buttons(True, [True, False, True, False], "rad")),
-    "danger": dict(zone="danger", heat_frac=0.92, status="danger", water=0.28,
-                   power=0.85, power_pot=0.95, rod=0.8, rod_tgt=0.62,
-                   broken=False, heatsink=True, fission_angle=250, trace=wave(15, 0.75, 0.9),
-                   buttons=buttons(True, [True, True, False, False], "surge")),
+    "heating": dict(zone="warning", heat_frac=0.74, status="heating", water=0.55,
+                    power=0.7, power_pot=0.85, rod=0.62, rod_tgt=0.7, bad=0.42,
+                    broken=False, heatsink=True, fission_angle=225,
+                    buttons=buttons(True, [True, True, False, False], "vent")),
+    "warning": dict(zone="danger", heat_frac=0.9, status="warning", water=0.34,
+                    power=0.8, power_pot=0.95, rod=0.78, rod_tgt=0.62, bad=0.62,
+                    hazard=True, broken=False, heatsink=True, fission_angle=245,
+                    buttons=buttons(True, [True, True, True, False], "surge")),
+    "danger": dict(zone="meltdown", heat_frac=1.0, status="danger", water=0.18,
+                     power=0.9, power_pot=1.0, rod=0.9, rod_tgt=0.5, bad=0.86,
+                     hazard=True, broken=False, heatsink=True, fission_angle=262,
+                     buttons=buttons(False, [True, False, False, False], "nuke")),
     "offline": dict(zone="stall", heat_frac=0.02, status="offline", water=0.1,
-                    power=0.0, power_pot=0.0, rod=0.0, rod_tgt=0.0,
-                    broken=True, heatsink=True, fission_angle=90, trace=[1] * 15,
+                    power=0.0, power_pot=0.0, rod=0.0, rod_tgt=0.0, bad=0.0,
+                    broken=True, heatsink=True, fission_angle=90,
                     buttons={SLOTS[0]: ("auto", "n", False), SLOTS[1]: ("scram", "n", False),
                              SLOTS[2]: ("1", "n", False), SLOTS[3]: ("2", "n", False),
                              SLOTS[4]: ("3", "n", False), SLOTS[5]: ("4", "n", False),
                              SLOTS[6]: ("locked", "n", False)}),
     "compact": dict(zone="nominal", heat_frac=0.55, status="nominal", water=0.64,
-                    power=0.5, power_pot=0.72, rod=0.5, rod_tgt=0.5,
-                    broken=False, heatsink=False, fission_angle=170, trace=wave(15, 0.12, 0.3),
+                    power=0.5, power_pot=0.72, rod=0.5, rod_tgt=0.5, bad=0.12,
+                    broken=False, heatsink=False, fission_angle=170, phase=0.8,
                     buttons=buttons(True, [True, True, False, False], "water")),
 }
 
@@ -230,10 +258,10 @@ def main():
         renders[name] = img
         img.resize((img.width * 4, img.height * 4), Image.NEAREST).save(
             os.path.join(PREVIEW, "state_%s.png" % name))
-    S, gap = 5, 16
-    order = ["offline", "nominal", "danger", "compact"]
+    S, gap = 5, 14
+    order = ["offline", "nominal", "compact", "heating", "warning", "danger"]
     w = sum(renders[n].width * S for n in order) + gap * (len(order) + 1)
-    h = max(renders[n].height for n in order) * S + gap * 4
+    h = renders[order[0]].height * S + gap * 4
     sheet = Image.new("RGBA", (w, h), (22, 24, 31, 255))
     x = gap
     for n in order:

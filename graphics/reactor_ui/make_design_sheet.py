@@ -34,30 +34,25 @@ def on_bg(img, pad=2):
     return out
 
 
-def trim(img):
-    bb = img.getbbox()
-    return img.crop(bb) if bb else img
-
-
 def main():
     os.makedirs(OUT, exist_ok=True)
-    W = 1220
+    W = 1790
     rows = []
 
-    head = Image.new("RGBA", (W, 74), BG)
+    head = Image.new("RGBA", (W, 76), BG)
     d = ImageDraw.Draw(head)
-    d.text((14, 10), "AUX. COMPACT REACTOR - UI REWORK (rev 2)", fill=ACCENT)
-    d.text((14, 30), "canvas %dx%d | panel %dx%d inset by %d px (glow) | compact variant "
-                     "drops the heatsink row and shifts 10 px" % (
+    d.text((14, 10), "AUX. COMPACT REACTOR - UI REWORK (rev 3)", fill=ACCENT)
+    d.text((14, 30), "canvas %dx%d | panel %dx%d inset by %d px (glow) | compact = same body, "
+                     "frame + header drawn 10 px lower" % (
                          M["canvas"][0], M["canvas"][1], M["panel"][0], M["panel"][1], M["pad"]),
            fill=DIM)
-    d.text((14, 48), "anchor (34,-111): panel art starts 39 px right of the system box, "
-                     "bottom at y=38 (same as the ECM suite box)", fill=DIM)
+    d.text((14, 48), "anchor (34,-111): panel art starts 39 px right of the system box and its "
+                     "bottom sits at y=38, the same corner the ECM suite box uses", fill=DIM)
     rows.append(head)
 
-    # states
     states = [("OFFLINE", "state_offline"), ("NOMINAL", "state_nominal"),
-              ("DANGER", "state_danger"), ("COMPACT (no aug)", "state_compact")]
+              ("COMPACT", "state_compact"), ("HEATING", "state_heating"),
+              ("WARNING", "state_warning"), ("DANGER", "state_danger")]
     imgs = [(n, load(os.path.join(OUT, f + ".png"))) for n, f in states]
     h = max(i.height for _, i in imgs) + 30
     strip = Image.new("RGBA", (W, h), BG)
@@ -67,15 +62,15 @@ def main():
     for name, img in imgs:
         strip.alpha_composite(img, (x, 24))
         d.text((x + 4, 24 + img.height + 2), name, fill=DIM)
-        x += img.width + 26
+        x += img.width + 22
     rows.append(strip)
 
-    # status labels
-    keys = ["offline", "stall", "heating", "nominal", "warning", "danger", "doomed"]
-    strip = Image.new("RGBA", (W, 66), BG)
+    keys = ["offline", "stall", "nominal", "heating", "warning", "danger", "goodbye"]
+    strip = Image.new("RGBA", (W, 68), BG)
     d = ImageDraw.Draw(strip)
-    d.text((14, 6), "2. HEADER LABELS - 7 pre-rendered 49x12 sprites (offline / stall / heating / "
-                    "nominal / warning / danger / doomed=goodbye)", fill=FG)
+    d.text((14, 6), "2. HEADER LABELS - one pre-rendered 49x12 sprite per state, in severity "
+                    "order. Names confirmed against the old UI's own state assets and by ink-mass "
+                    "ranking.", fill=FG)
     x = 14
     for k in keys:
         t = on_bg(load(os.path.join(PARTS, "status_" + k + ".png")))
@@ -83,13 +78,12 @@ def main():
         x += t.width * 2 + 12
     rows.append(strip)
 
-    # arc variants
     zk = [("stall", "STALL"), ("heating", "HEATING"), ("nominal", "NOMINAL"),
-          ("warning", "WARNING"), ("danger", "DANGER"), ("meltdown", "MELTDOWN (no gauge mark)")]
+          ("warning", "WARNING"), ("danger", "DANGER"), ("meltdown", "MELTDOWN (unmarked)")]
     strip = Image.new("RGBA", (W, 74), BG)
     d = ImageDraw.Draw(strip)
-    d.text((14, 6), "3. HEAT ARC - 6 palettes. Fill sweeps 202.7 -> 336.3 deg; five zones are "
-                    "marked, heat >= 1400 pegs the gauge at full", fill=FG)
+    d.text((14, 6), "3. HEAT ARC - six palettes. Fill sweeps 202.7 -> 336.3 deg; five zones are "
+                    "marked and heat >= 1400 pegs the gauge at full", fill=FG)
     x = 14
     for k, label in zk:
         t = on_bg(load(os.path.join(PARTS, "arc_" + k + ".png")))
@@ -98,64 +92,55 @@ def main():
         x += t.width * 2 + 16
     rows.append(strip)
 
-    # buttons: palettes x toggled
     icons = [("auto", "auto"), ("scram", "scram"), ("1", "cable 1"), ("2", "cable 2"),
              ("3", "cable 3"), ("4", "cable 4"),
-             ("locked", "ability:locked"), ("rad", "ability:rad"), ("water", "ability:water"),
-             ("vent", "ability:vent"), ("surge", "ability:surge"), ("nuke", "ability:nuke*")]
-    strip = Image.new("RGBA", (W, 150), BG)
+             ("locked", "locked"), ("rad", "rad"), ("water", "water*"),
+             ("vent", "vent"), ("surge", "surge"), ("nuke", "nuke*")]
+    strip = Image.new('RGBA', (W, 156), BG)
     d = ImageDraw.Draw(strip)
-    d.text((14, 6), "4. BUTTONS - 3 palettes (off=grey disabled / on=white enabled / "
-                    "select2=blue hover); toggles also ship a 't' variant whose two yellow side "
-                    "tabs mean ON. * nuke is drawn here, absent from the sheet", fill=FG)
+    d.text((14, 6), "4. BUTTONS - 12x8 faces (12x11 ability keys) in a 14 px sprite: one spare "
+                    "column either side carries the yellow toggle tabs. Palettes: grey disabled / "
+                    "white enabled / blue hover. * water and nuke are drawn here.", fill=FG)
     y = 26
     for var, pal, label in (("n", "off", "disabled"), ("n", "on", "enabled"),
                             ("n", "select2", "hover"), ("t", "on", "toggled on")):
         x = 14
         for icon, name in icons:
             path = os.path.join(IMG, PRE + "btn_%s_%s_%s.png" % (icon, var, pal))
-            if not os.path.exists(path) or (var == "t" and icon not in
-                                            ("auto", "1", "2", "3", "4")):
-                x += 58
+            if var == "t" and icon not in ("auto", "1", "2", "3", "4"):
+                x += 60
                 continue
-            t = trim(load(path))
+            t = load(path)
             strip.alpha_composite(t, (x, y))
             if var == "n" and pal == "off":
                 d.text((x, y + 14), name, fill=(120, 128, 140, 255))
-            x += 58
-        d.text((x + 8, y + 2), label, fill=DIM)
-        y += 11 + 18
+            x += 60
+        d.text((x + 6, y + 2), label, fill=DIM)
+        y += 11 + 16
     rows.append(strip)
 
-    # layout
-    strip = Image.new("RGBA", (W, 108), BG)
+    strip = Image.new("RGBA", (W, 112), BG)
     d = ImageDraw.Draw(strip)
     d.text((14, 6), "5. BAKED LAYOUT (canvas px, anchor-relative)", fill=FG)
+    b = M["buttons"]
     lines = [
-        "heat arc      x=%d y=%d %dx%d, pivot %s, sweep %.1f..%.1f deg" % (
-            M["arc"]["x"] + M["pad"], M["arc"]["y"] + M["pad"], M["arc"]["w"], M["arc"]["h"],
-            M["arc"]["pivot"], M["arc"]["a0"], M["arc"]["a1"]),
-        "water bar     x=%d y=%d %dx%d" % (M["bars"]["water"][0] + M["pad"],
-                                           M["bars"]["water"][1] + M["pad"],
-                                           M["bars"]["water"][2], M["bars"]["water"][3]),
-        "power bar     x=%d y=%d %dx%d" % (M["bars"]["power"][0] + M["pad"],
-                                           M["bars"]["power"][1] + M["pad"],
-                                           M["bars"]["power"][2], M["bars"]["power"][3]),
-        "rod gauge     x=%d y=%d %dx%d, channel %s" % (M["gauge"][0] + M["pad"],
-                                                       M["gauge"][1] + M["pad"],
+        "heat arc      x=%d y=%d %dx%d, pivot %s" % (M["arc"]["x"], M["arc"]["y"],
+                                                     M["arc"]["w"], M["arc"]["h"],
+                                                     M["arc"]["pivot"]),
+        "water bar     x=%d y=%d %dx%d" % tuple(M["bars"]["water"]),
+        "power bar     x=%d y=%d %dx%d" % tuple(M["bars"]["power"]),
+        "rod gauge     x=%d y=%d %dx%d, channel %s" % (M["gauge"][0], M["gauge"][1],
                                                        M["gauge"][2], M["gauge"][3],
                                                        M["rod_channel"]),
-        "rod needles   left %s right %s, 8x3, travel 48 px" % (M["needles"]["left"],
-                                                               M["needles"]["right"]),
-        "crt screen    %s, trace area %s" % (M["crt"], M["crt_trace"]),
-        "button slots  " + ", ".join("y=%d/%d" % (b["y"] + M["pad"], b["h"])
-                                     for b in M["buttons"]),
-        "heatsink row  keys %s %s, capsule %s" % (M["heatsink"]["disconnect"],
-                                                  M["heatsink"]["connect"],
-                                                  M["heatsink"]["capsule"]),
+        "markers       left %s right %s, 8x3, travel 48 px" % (M["needles"]["left"],
+                                                              M["needles"]["right"]),
+        "crt screen    %s, trace %s" % (M["crt"], M["crt_trace"]),
+        "buttons       face x=%d, rows %s" % (b[0]["x"], [e["y"] for e in b]),
+        "heatsink row  keys %s / %s, capsule %s (full panel only)" % (
+            M["heatsink"]["disconnect"], M["heatsink"]["connect"], M["heatsink"]["capsule"]),
     ]
     for i, line in enumerate(lines):
-        d.text((14 + (i % 2) * 590, 24 + (i // 2) * 16), line, fill=DIM)
+        d.text((14, 24 + i * 11), line, fill=DIM)
     rows.append(strip)
 
     sheet = Image.new("RGBA", (W, sum(r.height for r in rows)), BG)

@@ -4,20 +4,30 @@
 Every box below was measured from the sheet by connected-component / colour-run
 scans (see compose_reactor_ui.py for the derived layout).
 
-Button grid, measured precisely:
-  faces are **10 px wide** at x = 131, 144, 157 (left group) and 170, 183, 196
-  (right group), pitch 13.  The three palettes are p=#a0a2ab (disabled),
-  W=#ffffff (enabled), Z=#3a7fff (hover).
-  A button that can be toggled also appears in a second copy whose two side
-  columns (x = face-1 and face+10) carry a 1x2 #fbf236 tab at y+3..y+4 -- that
-  is the "on" marker, so each toggle ships as two variants.
-  Rows 207 and 219 put a *second, different* icon in the right group (rad|water,
-  vent|surge) instead of a toggle variant.
+Button grid, measured:
+  faces are **12x8** (tall ones 12x11) with the same shape on every palette:
+  a 1 px inset top/bottom row, 3 px thick rounded sides, transparent interior
+  and the glyph punched in the palette colour.
+  Palette columns: disabled #a0a2ab, enabled #ffffff, hover #3a7fff, pitch 13.
+  Left group base x=143 (130/143/156), right group base x=182 (169/182/195).
+  Icon rows: y = 141 auto, 150 scram, 159..186 cables 1-4 (pitch 9).
+  Tall (ability-sized) rows: y = 207 and 219.
+  A toggle also exists in the right group, where the same face carries a 1x2
+  #fbf236 tab either side (x = face-2 and face+13) at y+3..y+4.
+
+Status labels, measured: seven 49x12 labels, two text lines, pitch 17, y=12+17i.
+  The sheet orders them by severity, not alphabetically:
+  OFFLINE(grey) STALL(cyan) NOMINAL(green) HEATING(yellow) WARNING(orange)
+  DANGER(red) GOODBYE(dark red).
+  Names confirmed two ways: the old UI shipped exactly these seven state assets,
+  and their ink-mass ranking (stall < danger < offline < nominal < heating <
+  goodbye < warning) matches the sheet's labels rank for rank.
 
 Run:  python graphics/reactor_ui/slice_reactorstuff.py
 Out:  graphics/reactor_ui/parts/<name>.png
 """
 import os
+
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,19 +36,16 @@ SRC = os.path.join(ROOT, "graphics", "reactorstuff.png")
 OUT = os.path.join(HERE, "parts")
 LEGACY = os.path.join(HERE, "legacy")
 
-# --- status labels: 7 x (49x12), two text lines, pitch 17, top row y=12 ------
-# The sheet orders these by HUE, not by game state: the green one is NOMINAL
-# (it matches the mock panel's own header glyph-for-glyph) and the yellow one
-# below it is HEATING.  Verified by overlap: green label vs mock header = 265/266.
-STATUS_Y = {"offline": 12, "stall": 29, "nominal": 46,
-            "heating": 63, "warning": 80, "danger": 97, "doomed": 114}
-STATUS_ORDER = ["offline", "stall", "heating", "nominal", "warning", "danger", "doomed"]
+# --- status labels ---------------------------------------------------------
+STATUS_ORDER = ["offline", "stall", "nominal", "heating", "warning", "danger", "goodbye"]
+STATUS_Y = {"offline": 12, "stall": 29, "nominal": 46, "heating": 63,
+            "warning": 80, "danger": 97, "goodbye": 114}
 
 # --- heat arc: 6 x (49x22) colour variants ---------------------------------
 ARC_POS = [(185, 62), (235, 62), (185, 85), (235, 85), (185, 109), (235, 109)]
 ARC_ORDER = ["stall", "heating", "nominal", "warning", "danger", "meltdown"]
 
-# --- vertical segmented bars: 4 x (5x71) ------------------------------------
+# --- vertical segmented bars: 4 x (5x71) -----------------------------------
 BAR_X = [215, 223, 231, 239]
 BAR_Y = 204
 BAR_H = 71
@@ -58,16 +65,16 @@ PANEL_FULL = (6, 3, 57, 145)
 PANEL_COMPACT = (6, 152, 57, 135)
 
 # --- button grid -----------------------------------------------------------
-BTN_FACE_W, BTN_H, BTN_H_TALL = 10, 8, 11
-BTN_LEFT_X = [131, 144, 157]      # palettes: disabled / enabled / hover
-BTN_RIGHT_X = [170, 183, 196]
-BTN_PAL = ["dim", "lit", "hot"]
-TAB = (0xfb, 0xf2, 0x36)
-BTN_TOGGLES = [("auto", 141, 8), ("1", 159, 8), ("2", 168, 8),
-               ("3", 177, 8), ("4", 186, 8)]
-BTN_PLAIN = [("scram", 150, 8)]            # the X key: no toggle variant
-BTN_TALL = [("locked", 195, 11), ("rad", 207, 11), ("vent", 219, 11)]
-BTN_TALL_RIGHT = [("water", 207, 11), ("surge", 219, 11)]
+BTN_FACE_W, BTN_H, BTN_H_TALL = 12, 8, 11
+PAL_OFFSET = {"dim": -13, "lit": 0, "hot": 13}
+PAL = ["dim", "lit", "hot"]
+BTN_L, BTN_R = 143, 182          # enabled-palette column of each group
+TAB = (0xfb, 0xf2, 0x36, 255)
+
+BTN_ROWS = [("auto", 141), ("scram", 150), ("1", 159), ("2", 168), ("3", 177), ("4", 186)]
+BTN_TOGGLES = {"auto", "1", "2", "3", "4"}
+BTN_TALL = [("rad", 207, BTN_L), ("vent", 219, BTN_L),
+            ("locked", 207, BTN_R), ("surge", 219, BTN_R)]
 
 
 def crop(im, box):
@@ -97,42 +104,43 @@ def main():
     save("panel_full", crop(im, PANEL_FULL))
     save("panel_compact", crop(im, PANEL_COMPACT))
 
-    def button(face_x, y, h, toggled):
-        """12-wide sprite: [side tab][10px face][side tab]."""
-        img = Image.new("RGBA", (12, h), (0, 0, 0, 0))
+    def button(base_x, y, h, pal, toggled):
+        """14-wide sprite: [1px tab][12px face][1px tab]; the tab column is
+        empty unless this is the toggled-on variant."""
+        img = Image.new("RGBA", (BTN_FACE_W + 2, h), (0, 0, 0, 0))
+        face_x = base_x + PAL_OFFSET[pal]
         img.alpha_composite(im.crop((face_x, y, face_x + BTN_FACE_W, y + h)), (1, 0))
         if toggled:
             px = img.load()
             for ty in (3, 4):
-                px[0, ty] = TAB + (255,)
-                px[11, ty] = TAB + (255,)
+                if ty < h:
+                    px[0, ty] = TAB
+                    px[BTN_FACE_W + 1, ty] = TAB
         return img
 
-    for icon, y, h in BTN_TOGGLES:
-        for pi, pal in enumerate(BTN_PAL):
-            save("btn_%s_n_%s" % (icon, pal), button(BTN_LEFT_X[pi], y, h, False))
-            save("btn_%s_t_%s" % (icon, pal), button(BTN_RIGHT_X[pi], y, h, True))
-    for icon, y, h in BTN_PLAIN:
-        for pi, pal in enumerate(BTN_PAL):
-            save("btn_%s_n_%s" % (icon, pal), button(BTN_LEFT_X[pi], y, h, False))
-    for icon, y, h in BTN_TALL:
-        for pi, pal in enumerate(BTN_PAL):
-            save("btn_%s_n_%s" % (icon, pal), button(BTN_LEFT_X[pi], y, h, False))
-    for icon, y, h in BTN_TALL_RIGHT:
-        for pi, pal in enumerate(BTN_PAL):
-            save("btn_%s_n_%s" % (icon, pal), button(BTN_RIGHT_X[pi], y, h, False))
+    for icon, y in BTN_ROWS:
+        for pal in PAL:
+            save("btn_%s_n_%s" % (icon, pal), button(BTN_L, y, BTN_H, pal, False))
+            if icon in BTN_TOGGLES:
+                save("btn_%s_t_%s" % (icon, pal), button(BTN_R, y, BTN_H, pal, True))
+    for icon, y, base_x in BTN_TALL:
+        for pal in PAL:
+            save("btn_%s_n_%s" % (icon, pal), button(base_x, y, BTN_H_TALL, pal, False))
 
-    # --- pieces carried over from the previous UI (control rod + markers) ---
+    # --- pieces carried over from the previous UI --------------------------
     rod = Image.open(os.path.join(LEGACY, "lily_aux_reactor_rod.png")).convert("RGBA")
     save("rod_black", crop(rod, (19, 44, 3, 51)))     # middle 3 of its 4 columns
     for side, name in (("l", "blue"), ("r", "red")):
         nd = Image.open(os.path.join(LEGACY, "lily_aux_reactor_rod_needle_%s.png" % side)).convert("RGBA")
         bb = nd.getbbox()
         save("needle_" + name, crop(nd, (bb[0], bb[1], 8, 3)))
+    haz = Image.open(os.path.join(LEGACY, "fission_hazard.png")).convert("RGBA")
+    hb = haz.getbbox()                                 # 22x13 orange alarm screen
+    save("screen_hazard", crop(haz, (hb[0], hb[1], hb[2] - hb[0], hb[3] - hb[1])))
 
-    print("%-24s %-9s %s" % ("part", "size", "content bbox"))
+    print("%-26s %-9s %s" % ("part", "size", "content bbox"))
     for name, size, bbox in written:
-        print("%-24s %-9s %s" % (name, "%dx%d" % size, bbox))
+        print("%-26s %-9s %s" % (name, "%dx%d" % size, bbox))
     print("total parts: %d" % len(written))
 
 

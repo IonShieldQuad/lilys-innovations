@@ -17,8 +17,10 @@ graphics/reactorstuff.png
   └─ check_ui_consistency.py -> Lua table vs manifest vs files on disk
 ```
 
-Run in that order. `legacy/` holds the control rod and the two rod markers,
-carried over from the previous UI because the sheet does not redraw them.
+Run in that order. `legacy/` holds the control rod, its two markers and the
+orange alarm screen, carried over from the previous UI because the sheet does not
+redraw them. `apply_lua_rev3.py` is the one-shot rewrite script that produced the
+current render block; it is kept for reference, not for re-running.
 
 ## Canvas convention
 
@@ -28,83 +30,90 @@ The panel is 57x145. Every emitted PNG is **67x155**: the panel inset by
 
 That anchor is not arbitrary: the ECM suite box (`lily_ecm_suite.lua`, offset
 37/-77 on a 64x118 canvas) and the old reactor both put their art's **left edge
-at x=39 and their bottom at y=38** relative to the system icon. The new panel
-keeps that corner, so it sits in the same place the other panels do.
+at x=39 and their bottom at y=38** relative to the system icon.
 
-## Two panel variants
+## Compact mode
 
-Panel A (sheet `6,3`, 57x145) has a control row between the header and the heat
-arc: two round keys flanking a striped capsule. Panel B (`6,152`, 57x135) is the
-same panel with that row removed — and every element below the header measures
-exactly **10 px higher** (arc 32→22, gauge 56→46, CRT 115→105, buttons 56→46).
+Without the Extra Heatsinks augment the panel drops its control row and the frame
+is 10 px shorter — but nothing inside it moves:
 
-So that row is the heatsink block, and B is the compact variant:
+* the frame and the header label are drawn **10 px lower** (verified: full bbox
+  top 5, compact bbox top 15, both bottoms at 150);
+* the heat arc, both bars, the rod gauge, the buttons and the CRT keep their
+  exact full-panel positions, so the panel simply loses the strip at the top.
 
-* **with the Extra Heatsinks augment** — full panel, the left key disconnects the
-  loop, the right key connects it, the capsule between them is the saturation
-  bar and blacks out when the loop is cut;
-* **without it** — compact panel, the row is gone, and the Lua wraps everything
-  below the header in a `GL_Translate(0, -10)` so the whole layout closes up.
-  The header label is drawn outside that translation.
-
-Mouse handling adds the same 10 px back before hit-testing.
+That means one set of body art serves both panels: only `base_c` and
+`status_*_c` exist twice.
 
 ## What was measured, not guessed
 
-* **Heat arc** — the six 49x22 arc sprites placed at panel-local `(4,32)` land on
-  the mock's own dome with a **0-pixel mismatch over all 511 opaque pixels**.
-* **Header labels** — the seven 49x12 labels are ordered by *hue* in the sheet,
-  not by game state. The green one matches the mock's header glyph-for-glyph
-  (265/266 px), so green = NOMINAL and the yellow one below it = HEATING.
-* **Buttons** — faces are 10 px wide at x = 131/144/157 (and 170/183/196 for the
-  second icon on rows 207/219), pitch 13. The three palettes are
-  `#a0a2ab` grey, `#ffffff` white, `#3a7fff` blue. A toggle-capable key also
-  appears with a 1x2 `#fbf236` tab in the two columns flanking the face
-  (x = face-1 and face+10, y+3..y+4) — that is the "on" marker, so toggles ship
-  as two variants. Only auto and cables 1-4 have them; scram, locked, rad, water,
-  vent and surge do not.
-* **Bars** — 5x71, 24 segments on a 3px pitch. `bar_3`/`bar_4` are the dark/light
+* **Heat arc** — the six 49x22 arc sprites placed at canvas `(9,37)` land on the
+  mock's own dome with a **0-pixel mismatch over all 511 opaque pixels**.
+* **Status labels** — seven 49x12 labels at `x=132, y=12+17i`, ordered by
+  severity: OFFLINE(grey) STALL(cyan) NOMINAL(green) HEATING(yellow)
+  WARNING(orange) DANGER(red) GOODBYE(dark red). The words were pinned down two
+  independent ways: the old UI shipped one asset per state with exactly these
+  names, and the ink-mass ranking of the sheet's labels (stall < danger <
+  offline < nominal < heating < goodbye < warning) matches the old assets rank
+  for rank.
+* **Buttons** — faces are **12x8** (ability keys 12x11), not 10x8: a 1 px inset
+  top/bottom row, 3 px thick rounded sides, transparent interior, glyph punched
+  in the palette colour. Palette columns at x = 130/143/156 (second group
+  169/182/195), pitch 13; icon rows y = 141,150,159,168,177,186 (pitch 9) plus
+  the tall rows 207/219. The sprite is 14 px wide: one spare column either side
+  carries the 1x2 `#fbf236` toggle tab. Icons: A, X, 1-4 (all toggle-capable
+  except X), then rad/vent/locked/surge on the tall rows.
+* **Bars** — 5x71, 24 segments on a 3 px pitch. `bar_3`/`bar_4` are the dark/light
   blue pair (water), `bar_1`/`bar_2` the grey/gradient pair (power).
 * **Rod gauge** — 21x57; its channel is 3 px wide, 51 tall.
 * **CRT** — 19x12 screens; the live trace area inside is 15x8.
-* **Core dial** — the fission needle's pivot is the dial centre, panel-local
-  `(28, 47.5)` → canvas `(33, 53)`.
+* **Core dial** — the fission needle's pivot is the dial centre, canvas `(33,53)`.
 
 ## Mapping onto the old UI
 
 | old element | new element |
 |---|---|
 | 49x16 linear heat bar | 49x22 semicircular arc, swept 202.7°→336.3° |
-| six zone bands | **five** zones (stall/heating/nominal/warning/danger); the meltdown zone still exists but is not marked, the gauge just pegs at heat ≥ 1400 |
+| six zone bands | **five** zones; the meltdown zone still exists but is not marked, the gauge pegs at heat ≥ 1400 |
 | water bar 4x72 | 5x71 segmented bar (dark blue off, light blue on) |
 | power bar 4x72 ×3 sprites | 5x71 grey base + gradient fill; potential = same fill at 42 % tint |
-| rod bar + needles | the old **black rod** in a black channel, with the old **blue** (target) and **red** (current) markers either side |
+| rod bar + needles | the old **black rod** in a black channel, the old **blue** (target) and **red** (current) markers either side |
 | rotary fission needle | unchanged, now pivoting on the core dial |
 | 7 status icons | 7 pre-rendered two-line labels in the header |
-| shutdown button | **SCRAM** key (`X`): rods to 0, auto off |
-| heatsink indicator | connect/disconnect keys in the heatsink row |
-| auto + 4 cables | `A` + `1`–`4`; toggled keys show the yellow side tabs |
+| shutdown button | **SCRAM** (`X`): rods to 0, auto off |
+| heatsink indicator | connect/disconnect keys in the heatsink row (full panel only) |
+| auto + 4 cables | `A` + `1`–`4`, toggled keys show the yellow side tabs |
 | new | ability key: locked / rad / water / vent / surge / nuke |
-| new | CRT oscillograph: stability trace, one sample per 0.2 s |
+| new | CRT oscillograph + orange alarm screen on danger |
+
+## The oscillograph
+
+Deliberately symbolic rather than a plottable signal: the trace is a scrolling
+sum of two sines plus coherent noise, and stability drives three things at once —
+vertical amplitude, roughness (the noise share grows as the square of
+instability) and colour (green → yellow → red, every stop around 60 % HSL
+lightness). At full stability it is a calm green wave; by the danger threshold it
+is a spiky red scrawl. `oscPhase` advances in `ON_TICK`, so it animates even when
+the player is not touching anything. On DANGER and GOODBYE the screen behind it
+switches to the orange alarm fill.
 
 ## Known limits / re-tunables
 
 * **The six arc palettes are near-identical.** Measured: saturation 0.44–0.45 and
   the same warm/cool ratio on all six; they differ mainly in luminance
-  (128 → 202). The sweep and the header colour carry the zone. Reorder `ZONES` in
-  `compose_reactor_ui.py` if a stronger ramp is wanted.
-* **The `nuke` icon is drawn here**, not sliced — the sheet has lock/rad/water/
-  vent/surge only. `build_nuke_button()` punches a mushroom silhouette into a copy
-  of the rad face, so it inherits the body and palette.
+  (128 → 202). The sweep and the header colour carry the zone.
+* **`water` and `nuke` icons are drawn here**, not sliced — the sheet has
+  locked/rad/vent/surge only. `build_drawn_button()` reuses the frame that all
+  four tall faces share and stamps a glyph into it.
 * **Arc fill resolution.** The clip is baked as column-runs; against the ideal
-  angular mask it scores IoU 0.90–0.998 across the sweep, worst at the very start
-  (a handful of pixels below heat 100).
+  angular mask it scores IoU 0.90–0.998, worst at the very start (a handful of
+  pixels below heat 100).
 * **Ability effects are not implemented.** The key renders every state, is
   clickable and persists, but `useAbility()` only calls
   `mods.lilyinno.auxreactor.abilityEffects[name]` if one is registered.
 * **Heatsink connect** keeps the existing rule (needs the augment, needs heat at
   or above nominal); the keys only cut or restore the loop.
-* **The main chunk is at 153 top-level locals** (Lua's cap is 200, and going over
+* **The main chunk is at 154 top-level locals** (Lua's cap is 200, and going over
   makes the engine silently drop the whole file). The layout numbers live in one
   `local U = { ... }` table for that reason; `check_ui_consistency.py` fails if
   the count climbs past 195.
