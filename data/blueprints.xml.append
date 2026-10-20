@@ -1479,7 +1479,6 @@ Core overclock and Parallel processing are mutually exclusive
     <flavorType>Physical Projectile Blast</flavorType>
     <title>Ejected Core</title>
     <short>Ejected Core</short>
-    <tip>tip_missile</tip>
     <desc>The reactor core itself, still critical, on a ballistic arc.</desc>
     <radius>20</radius>
     <damage>0</damage>

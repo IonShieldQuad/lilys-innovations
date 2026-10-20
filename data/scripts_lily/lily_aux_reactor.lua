@@ -288,6 +288,11 @@ local BTN_TOGGLES = { auto = true, ["1"] = true, ["2"] = true, ["3"] = true, ["4
 -- CRT trace phase, advanced once per tick so the scope animates
 local oscPhase = 0
 
+-- Nuke shot in flight, and the blast it left queued: both are touched from the
+-- ship loop, so they have to be declared above it
+local pendingNuke = nil
+local pendingBlast = nil
+
 -- Explosion animation tracking
 local reactAnimations = {}
 
@@ -1768,6 +1773,9 @@ local function reactor_ship_loop(shipManager)
 
     mods.lilyinno.profiler.enter("react_ship_loop")
 
+    -- an ejected core's blast is queued by the missile hit and fired here, once,
+    -- outside the damage event (and before the broken branch can return)
+
     if not mods.lilyinno.checkVarsOK() then
         loadComplete[shipManager.iShipId] = false
     end
@@ -1942,6 +1950,18 @@ local function reactor_ship_loop(shipManager)
     -- ===== ABILITIES: cooldowns and the continuous ones =====
     -- (called through the module table: this loop sits above the ability block)
     mods.lilyinno.auxreactor.updateAbilities(shipManager, state, dt)
+    if pendingNuke then
+        pendingNuke.t = (pendingNuke.t or 0) + dt
+        if pendingNuke.t > 15 then pendingNuke = nil end      -- shot missed or died
+    end
+    if pendingBlast and shipManager.iShipId == 0 then
+        local blast = pendingBlast
+        pendingBlast = nil
+        local enemyShip = Hyperspace.ships.enemy
+        if enemyShip then
+            triggerExplosion(enemyShip, blast.fission, blast.heat, blast.room)
+        end
+    end
 
     -- ===== CORE STABILITY: degradation, recovery & events =====
     local stability = state.stability or STABILITY_MAX
@@ -2553,8 +2573,6 @@ end
 --- Nuke: eject the core as a live missile at the enemy ship.  The shot carries
 --- this reactor's heat/fission and detonates with the meltdown AoE wherever it
 --- lands; the reactor itself is spent - broken, one level lighter and reset.
-local pendingNuke = nil
-
 local function ability_nuke(shipManager, state)
     local fission = state.fission or 0
     local heat = state.heat or 0
@@ -2562,25 +2580,35 @@ local function ability_nuke(shipManager, state)
     local enemy = Hyperspace.ships.enemy
     if not (reactor and enemy and enemy.ship) then return end
     local rooms = enemy.ship.vRoomList
-    if not rooms or #rooms == 0 then return end
+    if not rooms then return end
+    local roomCount = rooms:size()
+    if roomCount <= 0 then return end
 
     local from = shipManager:GetRoomCenter(reactor.roomId)
-    local roomId = rooms[math.random(#rooms)]:GetId()
+    -- SWIG vectors are 0-based: randomise in [0, size-1]
+    local roomId = rooms[math.random(roomCount) - 1]:GetId()
     local to = enemy:GetRoomCenter(roomId)
     local bp = Hyperspace.Blueprints:GetWeaponBlueprint("LILY_AUX_REACTOR_NUKE")
     local space = Hyperspace.App.world.space
 
     if bp and space then
-        local heading = math.atan2(to.y - from.y, to.x - from.x)
+        -- Lua 5.4 dropped math.atan2; atan(y, x) is the same function
+        local heading = math.atan(to.y - from.y, to.x - from.x)
         space:CreateMissile(bp, from, 0, shipManager.iShipId, to, 1, heading)
-        pendingNuke = { heat = heat, fission = fission, room = roomId, owner = shipManager.iShipId }
+        pendingNuke = { heat = heat, fission = fission, room = roomId, t = 0 }
     else
-        -- no blueprint or no space: keep the ability honest and detonate now
-        triggerExplosion(enemy, fission, heat, roomId)
+        pendingBlast = { heat = heat, fission = fission, room = roomId }
     end
 
     -- the reactor is gone the moment it is fired
-    if reactor then reactor:UpgradeSystem(-1) end
+    if reactor then
+        local before = reactor.powerState.second or 1
+        pcall(function() reactor:UpgradeSystem(-1) end)
+        -- if the engine refused the downgrade the cap is unchanged; drop it by hand
+        if (reactor.powerState.second or 1) >= before and before > 1 then
+            reactor.powerState.second = before - 1
+        end
+    end
     state.broken = true
     state.controlRod = 0
     state.rodTarget = 0
@@ -2596,13 +2624,14 @@ local function ability_nuke(shipManager, state)
     state.scramHold = nil
 end
 
---- The ejected core detonates where its missile lands.
+--- The ejected core detonates where its missile lands.  The blast is queued and
+--- fired from the ship loop: calling DamageArea from inside a DAMAGE_AREA hook
+--- re-enters the damage system mid-event.
 script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA,
     function(ship, projectile, location, damage, forceHit, shipFriendlyFire)
-        if pendingNuke and projectile and ship and ship ~= Hyperspace.ships.player then
-            local shot = pendingNuke
+        if pendingNuke and projectile and ship and ship.iShipId == 1 then
+            pendingBlast = pendingNuke
             pendingNuke = nil
-            triggerExplosion(ship, shot.fission, shot.heat, shot.room)
         end
         return Defines.Chain.CONTINUE, forceHit, shipFriendlyFire
     end)
