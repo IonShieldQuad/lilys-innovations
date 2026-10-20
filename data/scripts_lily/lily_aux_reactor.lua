@@ -108,6 +108,34 @@ local K_BASE                 = 0.40
 local K_ROD                  = 1.20
 local ROD_SPEED_COEFF        = 0.005
 
+--- The reactivity sum, in one place.  The physics loop, the broken-core decay,
+--- the auto controller and the tooltip all read it from here, so an inversion
+--- like the aether rod cannot drift between them.
+--- Returns voidBonus, heatBonus, rodTerm, speedTerm.
+local function crit_terms(state, aether)
+    local water = state.water or 0
+    local heat = state.heat or 0
+    local rod = (state.controlRod or 0) / 100
+    local speed = state.rodSpeed or 0
+    local voidBonus, heatBonus, rodTerm, speedTerm
+    if aether then
+        -- aether rod: void and heat scale the other way round, and rod speed
+        -- adds reactivity instead of subtracting it.  The position term keeps
+        -- its sign - a retracted rod is still the hot end, otherwise the core
+        -- could never be started at all.
+        voidBonus = (water / MAX_WATER) * WATER_FISSION_COEFF
+        heatBonus = math.max(-0.9, (WARNING_LIMIT - heat) / NOMINAL_LIMIT) * HEAT_FISSION_COEFF
+        rodTerm = K_ROD * rod * (1 + voidBonus + heatBonus)
+        speedTerm = speed * ROD_SPEED_COEFF
+    else
+        voidBonus = (1 - water / MAX_WATER) * WATER_FISSION_COEFF
+        heatBonus = math.max(0, heat - STALL_TEMP) / NOMINAL_LIMIT * HEAT_FISSION_COEFF
+        rodTerm = K_ROD * rod * (1 + voidBonus + heatBonus)
+        speedTerm = speed * -ROD_SPEED_COEFF
+    end
+    return voidBonus, heatBonus, rodTerm, speedTerm
+end
+
 local ROD_GAINS_AUTO = { kp = 1.0, ki = 0.2, kd = 0.1, maxUp = 3.75, maxDown = 6.25 }
 local ROD_GAINS_MANUAL = { kp = 3.0, ki = 1.0, kd = 0.5, maxUp = 10, maxDown = 20 }
 
@@ -745,10 +773,8 @@ local function get_level_description_reactor(systemId, level, tooltip)
         local fission = state.fission or 0
         local autoMode = state.autoMode or false
         local modeLabel = autoMode and "Auto" or "Manual"
-        local voidBonus = (1 - water / MAX_WATER) * WATER_FISSION_COEFF
-        local heatBonus = math.max(0, heat - STALL_TEMP) / NOMINAL_LIMIT * HEAT_FISSION_COEFF
-        local crit = K_BASE + K_ROD * ((state.controlRod or 0) / 100) * (1 + voidBonus + heatBonus) +
-        (state.rodSpeed or 0) * -ROD_SPEED_COEFF
+        local _, _, rodTerm, speedTerm = crit_terms(state, hasReactorAug(shipManager, AUG_AETHER) > 0)
+        local crit = K_BASE + rodTerm + speedTerm
         local stability = state.stability or STABILITY_MAX
         local stabLine = string.format("Stability: %d%%", math.floor(stability))
         if state.destabilized then
@@ -1911,8 +1937,7 @@ local function reactor_ship_loop(shipManager)
 
 
         -- ===== VOID / HEAT BONUSES =====
-        local voidBonus = (1 - water / MAX_WATER) * WATER_FISSION_COEFF
-        local heatBonus = math.max(0, heat - STALL_TEMP) / NOMINAL_LIMIT * HEAT_FISSION_COEFF
+        local voidBonus, heatBonus = crit_terms(state, hasReactorAug(shipManager, AUG_AETHER) > 0)
         -- ===== CRITICALITY =====
         local criticality = K_BASE + K_ROD * (((state.controlRod or 0) + 0.25 * (100 - (state.controlRod or 100))) / 100) * (1 + voidBonus + heatBonus) +
         (state.rodSpeed or 0) * -ROD_SPEED_COEFF
@@ -2132,8 +2157,8 @@ local function reactor_ship_loop(shipManager)
     end
 
     -- ===== VOID / HEAT BONUSES =====
-    local voidBonus = (1 - water / MAX_WATER) * WATER_FISSION_COEFF
-    local heatBonus = math.max(0, heat - STALL_TEMP) / NOMINAL_LIMIT * HEAT_FISSION_COEFF
+    local aether = hasReactorAug(shipManager, AUG_AETHER) > 0
+    local voidBonus, heatBonus = crit_terms(state, aether)
 
     -- ===== AUTO MODE: heat -> desired fission -> desired crit -> desired rod =====
     if autoMode and not isBroken and not state.scram then
@@ -2167,19 +2192,7 @@ local function reactor_ship_loop(shipManager)
     end
 
     -- ===== CRITICALITY =====
-    -- the aether rod inverts the reactivity terms: extracting it damps the core,
-    -- and void/heat now scale the other way round, so it is far tamer
-    local aether = hasReactorAug(shipManager, AUG_AETHER) > 0
-    local rodTerm, speedTerm
-    if aether then
-        voidBonus = (water / MAX_WATER) * WATER_FISSION_COEFF
-        heatBonus = math.max(0, (NOMINAL_LIMIT - heat) / NOMINAL_LIMIT) * HEAT_FISSION_COEFF
-        rodTerm = -K_ROD * ((state.controlRod or 0) / 100) * (1 + voidBonus + heatBonus)
-        speedTerm = (state.rodSpeed or 0) * ROD_SPEED_COEFF
-    else
-        rodTerm = K_ROD * ((state.controlRod or 0) / 100) * (1 + voidBonus + heatBonus)
-        speedTerm = (state.rodSpeed or 0) * -ROD_SPEED_COEFF
-    end
+    local _, _, rodTerm, speedTerm = crit_terms(state, aether)
     local criticality = K_BASE + rodTerm + speedTerm
     local fluctuAmount = FLUCTUATION_AMOUNT
     if stability < STABILITY_NOISE_THRESH then
