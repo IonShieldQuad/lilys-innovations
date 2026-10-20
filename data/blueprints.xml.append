@@ -1474,6 +1474,37 @@ Core overclock and Parallel processing are mutually exclusive
 
 
 
+<weaponBlueprint name="LILY_AUX_REACTOR_NUKE">
+    <type>MISSILE</type>
+    <flavorType>Physical Projectile Blast</flavorType>
+    <title>Ejected Core</title>
+    <short>Ejected Core</short>
+    <tip>tip_missile</tip>
+    <desc>The reactor core itself, still critical, on a ballistic arc.</desc>
+    <radius>20</radius>
+    <damage>0</damage>
+    <shots>1</shots>
+    <sp>0</sp>
+    <fireChance>0</fireChance>
+    <breachChance>0</breachChance>
+    <cooldown>1</cooldown>
+    <power>1</power>
+    <cost>0</cost>
+    <speed>60</speed>
+    <rarity>0</rarity>
+    <missiles>0</missiles>
+    <projectiles>
+        <projectile count="1" fake="false">debris_large</projectile>
+    </projectiles>
+    <launchSounds>
+        <sound>flak</sound>
+    </launchSounds>
+    <hitShipSounds>
+        <sound>explosion_large1</sound>
+    </hitShipSounds>
+    <weaponArt>shotgun_3</weaponArt>
+</weaponBlueprint>
+
 <weaponBlueprint name="LILY_REACTIVE_BLAST">
     <type>BURST</type>
     <flavorType>Physical Projectile Blast</flavorType>

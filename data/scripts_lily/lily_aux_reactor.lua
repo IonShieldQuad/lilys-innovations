@@ -151,6 +151,7 @@ local SURGE_DURATION   = 8.0
 local SURGE_STAB_COST  = 0.35     -- stability %/s while surging
 local SURGE_POWER      = 1        -- extra power per connected system
 local NUKE_MIN_FISSION = 1.0      -- share of the safe limit needed to eject
+local NUKE_MIN_LEVEL   = 5        -- reactor level required to fit and fire it
 
 -- Core stability
 local STABILITY_MAX              = 100
@@ -2450,6 +2451,12 @@ local function ability_gate(name, shipManager, state)
         for i = 1, 4 do if cables[i] then n = n + 1 end end
         if n == 0 then return false, "no cables" end
     elseif name == "nuke" then
+        local reactor = shipManager:GetSystem(SYS_REACTOR)
+        -- ejecting the core is only possible from a fully upgraded reactor: the
+        -- hull of the panel and the warhead itself need the level-5 housing
+        if not reactor or (reactor.powerState.second or 0) < NUKE_MIN_LEVEL then
+            return false, "needs level " .. NUKE_MIN_LEVEL
+        end
         if fission < FISSION_DANGER * NUKE_MIN_FISSION and heat < WARNING_LIMIT then
             return false, "not critical"
         end
@@ -2520,26 +2527,37 @@ local function ability_rad_burst(shipManager, state)
     state.fission = math.max(MIN_FISSION, fission * (1 - VENT_FISSION_CUT))
 end
 
---- Nuke: eject the core at the enemy ship.  It detonates there with the same
---- AoE a meltdown would have produced at this heat/fission, then the reactor is
---- gone: broken, one level lighter, and reset to cold.
+--- Nuke: eject the core as a live missile at the enemy ship.  The shot carries
+--- this reactor's heat/fission and detonates with the meltdown AoE wherever it
+--- lands; the reactor itself is spent - broken, one level lighter and reset.
+local pendingNuke = nil
+
 local function ability_nuke(shipManager, state)
     local fission = state.fission or 0
     local heat = state.heat or 0
-    local enemy = Hyperspace.ships.enemy or Hyperspace.ships(1)
-    if enemy then
-        local rooms = enemy.ship and enemy.ship.vRoomList or nil
-        if rooms and #rooms > 0 then
-            local target = rooms[math.random(#rooms)]:GetId()
-            triggerExplosion(enemy, fission, heat, target)
-        end
-    end
-
     local reactor = shipManager:GetSystem(SYS_REACTOR)
-    if reactor and (reactor.powerState.second or 1) > 1 then
-        reactor.powerState.second = reactor.powerState.second - 1
+    local enemy = Hyperspace.ships.enemy
+    if not (reactor and enemy and enemy.ship) then return end
+    local rooms = enemy.ship.vRoomList
+    if not rooms or #rooms == 0 then return end
+
+    local from = shipManager:GetRoomCenter(reactor.roomId)
+    local roomId = rooms[math.random(#rooms)]:GetId()
+    local to = enemy:GetRoomCenter(roomId)
+    local bp = Hyperspace.Blueprints:GetWeaponBlueprint("LILY_AUX_REACTOR_NUKE")
+    local space = Hyperspace.App.world.space
+
+    if bp and space then
+        local heading = math.atan2(to.y - from.y, to.x - from.x)
+        space:CreateMissile(bp, from, 0, shipManager.iShipId, to, 1, heading)
+        pendingNuke = { heat = heat, fission = fission, room = roomId, owner = shipManager.iShipId }
+    else
+        -- no blueprint or no space: keep the ability honest and detonate now
+        triggerExplosion(enemy, fission, heat, roomId)
     end
 
+    -- the reactor is gone the moment it is fired
+    if reactor then reactor:UpgradeSystem(-1) end
     state.broken = true
     state.controlRod = 0
     state.rodTarget = 0
@@ -2550,48 +2568,77 @@ local function ability_nuke(shipManager, state)
     state.stability = STABILITY_MAX
     state.destabilized = nil
     state.abilityActive = nil
+    state.abilityTimer = nil
     state.scram = false
     state.scramHold = nil
-    triggerExplosion(shipManager, fission, heat, reactor and reactor.roomId)
 end
+
+--- The ejected core detonates where its missile lands.
+script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA,
+    function(ship, projectile, location, damage, forceHit, shipFriendlyFire)
+        if pendingNuke and projectile and ship and ship ~= Hyperspace.ships.player then
+            local shot = pendingNuke
+            pendingNuke = nil
+            triggerExplosion(ship, shot.fission, shot.heat, shot.room)
+        end
+        return Defines.Chain.CONTINUE, forceHit, shipFriendlyFire
+    end)
 
 --- Surge: shove extra power into every system a cable feeds, for a while, at the
 --- cost of shaking the core loose.
 local function ability_surge_start(shipManager, state)
     local cables = getCables(shipManager)
-    local boosted = {}
-    for i = 1, 4 do
-        local roomId = cables[i]
-        if roomId then
-            local sys = shipManager:GetSystemAtRoom(roomId)
-            if sys and not boosted[sys] then
-                boosted[sys] = true
-                local base = sys.powerState.second or 1
-                sys.powerState.second = base + SURGE_POWER
-                sys.powerState.first = math.min((sys.powerState.first or 0) + SURGE_POWER,
-                    sys.powerState.second)
-                state.surgeBoosted = state.surgeBoosted or {}
-                table.insert(state.surgeBoosted, { sys = sys, base = base })
-            end
-        end
-    end
+    local n = 0
+    for i = 1, 4 do if cables[i] then n = n + 1 end end
+    -- bonused systems, not raw power: the stat hooks below scale with this
+    state.surgeCount = n
     state.abilityActive = "surge"
     state.abilityTimer = SURGE_DURATION
 end
 
 local function ability_surge_end(shipManager, state)
-    if state.surgeBoosted then
-        for _, e in ipairs(state.surgeBoosted) do
-            e.sys.powerState.second = e.base
-            if e.sys.powerState.first > e.base then
-                e.sys.powerState.first = e.base
-            end
-        end
-    end
-    state.surgeBoosted = nil
+    state.surgeCount = nil
     state.abilityActive = nil
     state.abilityTimer = nil
 end
+
+--- How many systems the surge is currently feeding (0 when it is not running).
+local function surge_count(shipManager)
+    local st = _state(shipManager)
+    if st.abilityActive ~= "surge" then return 0 end
+    return st.surgeCount or 0
+end
+
+-- weapon charge rate and shield recharge: same hook the backup battery's Surge
+-- Overdrive uses, so the numbers are on the same scale
+script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE,
+    function(shipManager, augment, value)
+        if not shipManager or shipManager ~= Hyperspace.ships.player then
+            return Defines.Chain.CONTINUE, value
+        end
+        local n = surge_count(shipManager)
+        if n > 0 then
+            if augment == "AUTO_COOLDOWN" then
+                value = value + 0.02 * n
+            elseif augment == "SHIELD_RECHARGE" then
+                value = value + 0.05 * n
+            end
+        end
+        return Defines.Chain.CONTINUE, value
+    end)
+
+-- evasion: +1.5% per surging system, again the same shape as Surge Overdrive
+script.on_internal_event(Defines.InternalEvents.GET_DODGE_FACTOR,
+    function(shipManager, value)
+        if value <= 0 or not shipManager or shipManager ~= Hyperspace.ships.player then
+            return Defines.Chain.CONTINUE, value
+        end
+        local n = surge_count(shipManager)
+        if n > 0 then
+            value = value + 1.5 * n
+        end
+        return Defines.Chain.CONTINUE, value
+    end)
 
 --- Per-tick upkeep for the continuous abilities.  Called from the ship loop.
 local function update_abilities(shipManager, state, dt)
@@ -2640,6 +2687,12 @@ function mods.lilyinno.auxreactor.setAbility(name)
     -- swapping a key needs the Abilities upgrade; without it the panel stays locked
     if name ~= "locked" and hasReactorAug(shipManager, AUG_ABILITIES) == 0 then
         return false
+    end
+    if name == "nuke" then
+        local reactor = shipManager:GetSystem(SYS_REACTOR)
+        if not reactor or (reactor.powerState.second or 0) < NUKE_MIN_LEVEL then
+            return false
+        end
     end
     _state(shipManager).ability = name
     return true
