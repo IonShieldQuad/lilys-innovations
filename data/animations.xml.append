@@ -29,6 +29,13 @@
 
 
 
+<animSheet name="lily_aux_reactor_nuke" w="32" h="80" fw="32" fh="80">projectiles_lily/aux_reactor_nuke.png</animSheet>
+<anim name="lily_aux_reactor_nuke">
+    <sheet>lily_aux_reactor_nuke</sheet>
+    <desc length="1" x="0" y="0"/>
+    <time>1</time>
+</anim>
+
 <animSheet name="lily_reactive_armor_proj" w="30" h="9" fw="30" fh="9">projectiles_lily/reactive_armor_proj.png</animSheet>
 <anim name="lily_reactive_armor_proj">
     <sheet>lily_reactive_armor_proj</sheet>

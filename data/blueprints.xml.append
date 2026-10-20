@@ -1493,9 +1493,7 @@ Core overclock and Parallel processing are mutually exclusive
     <speed>60</speed>
     <rarity>0</rarity>
     <missiles>0</missiles>
-    <projectiles>
-        <projectile count="1" fake="false">debris_large</projectile>
-    </projectiles>
+    <image>lily_aux_reactor_nuke</image>
     <launchSounds>
         <sound>flak</sound>
     </launchSounds>

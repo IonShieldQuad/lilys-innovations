@@ -449,6 +449,33 @@ local function hasReactorAug(shipManager, augBase)
 end
 
 -- ============================================================
+-- INSTALLED ABILITY
+-- ============================================================
+
+-- The key has no setter: the storage menu writes a player variable and the
+-- panel reads it, exactly like the infusion bay's fourth slot.  Index order is
+-- the menu order below.
+local ABILITY_SELECT_VAR = "lily_aux_reactor_ability_select"
+local ABILITY_BY_INDEX = { "water", "rad", "surge", "nuke" }
+
+--- @param shipManager Hyperspace.ShipManager
+--- @return string installed ability, or "locked"
+local function get_installed_ability(shipManager)
+    if not shipManager then return "locked" end
+    if hasReactorAug(shipManager, AUG_ABILITIES) == 0 then return "locked" end
+    local v = Hyperspace.playerVariables[ABILITY_SELECT_VAR]
+    local name = v and ABILITY_BY_INDEX[v] or nil
+    if not name then return "locked" end
+    if name == "nuke" then
+        local reactor = shipManager:GetSystem(SYS_REACTOR)
+        if not reactor or (reactor.powerState.second or 0) < NUKE_MIN_LEVEL then
+            return "locked"           -- the housing cannot hold an ejection charge
+        end
+    end
+    return name
+end
+
+-- ============================================================
 -- HEAT ZONE
 -- ============================================================
 
@@ -729,7 +756,7 @@ local function get_level_description_reactor(systemId, level, tooltip)
         else
             hsLine = "Heatsink: connected"
         end
-        local abilityLine = "Ability: " .. (state.ability or "locked")
+        local abilityLine = "Ability: " .. get_installed_ability(shipManager)
         return string.format(
             "\nHeat: %d (%s)\nOutput: %d/%d\nMode: %s\nWater: %d%%\nRod: %d%%\nFission: %d\nCrit: %.3f\n%s\n%s\n%s",
             math.floor(heat), zone.name,
@@ -1004,8 +1031,7 @@ local function render_reactor_box(systemBox)
     local zone = getHeatZone(heat)
     local hasHsAug = hasReactorAug(shipManager, AUG_HEATSINKS) > 0
     local hsConnected = state.heatsinkConnected ~= false
-    local ability = state.ability or "locked"
-    if not ABILITY_SET[ability] then ability = "locked" end
+    local ability = get_installed_ability(shipManager)
 
     -- no Extra Heatsinks: the panel loses its control row, and only the frame and
     -- header label drop by COMPACT_SHIFT -- the gauges below do not move at all
@@ -1371,7 +1397,7 @@ local function reactor_mouse_move(systemBox, x, y)
     for i = 1, 4 do
         move_btn(pick_btn(tbl, "cableBtn" .. i, cables[i]), 2 + i, x, y)
     end
-    local ability = state.ability or "locked"
+    local ability = get_installed_ability(shipManager)
     for _, icon in ipairs(ABILITY_KEYS) do
         local ab = tbl["abilityBtn_" .. icon .. "_n"]
         if ab then
@@ -1460,7 +1486,7 @@ local function reactor_click(systemBox, shift)
         end
     end
 
-    local ability = state.ability or "locked"
+    local ability = get_installed_ability(shipManager)
     local abBtn = tbl["abilityBtn_" .. ability .. "_n"]
     if abBtn and abBtn.bHover and abBtn.bActive then
         mods.lilyinno.auxreactor.useAbility()
@@ -1803,9 +1829,8 @@ local function reactor_ship_loop(shipManager)
         end
         local hcv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_hsconn_" .. suffix]
         if hcv then state.heatsinkConnected = (hcv == 2) end
-        -- the ability key only exists with the Abilities augment, and the saved
-        -- index is not trusted across builds, so it always starts locked
-        state.ability = "locked"
+        -- the key has no stored field any more: get_installed_ability() reads the
+        -- player variable the storage menu writes
         local cables = getCables(shipManager)
         for i = 1, 4 do
             local cv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_cable" .. i .. "_" .. suffix]
@@ -2388,11 +2413,9 @@ function mods.lilyinno.auxreactor.saveState(shipManager, suffix)
     Hyperspace.playerVariables["mods_lilyinno_auxreactor_stab_" .. suffix] = math.floor(state.stability or STABILITY_MAX) + 1
     Hyperspace.playerVariables["mods_lilyinno_auxreactor_hsconn_" .. suffix] =
         (state.heatsinkConnected == false) and 1 or 2
-    local abilityIdx = 1
-    for i, k in ipairs(ABILITY_KEYS) do
-        if k == (state.ability or "locked") then abilityIdx = i break end
-    end
-    Hyperspace.playerVariables["mods_lilyinno_auxreactor_ability_" .. suffix] = abilityIdx
+    -- the installed ability is a player variable the storage menu owns; do not
+    -- mirror it here, or a temporarily unavailable ability (nuke below level 5)
+    -- would be silently un-installed by the next save tick
     local cables = getCables(shipManager)
     for i = 1, 4 do
         Hyperspace.playerVariables["mods_lilyinno_auxreactor_cable" .. i .. "_" .. suffix] =
@@ -2682,26 +2705,21 @@ mods.lilyinno.auxreactor.updateAbilities = update_abilities
 --- @param name string "locked"|"rad"|"water"|"vent"|"surge"|"nuke"
 function mods.lilyinno.auxreactor.setAbility(name)
     if not ABILITY_SET[name] then return false end
-    local shipManager = Hyperspace.ships.player
-    if not shipManager then return false end
-    -- swapping a key needs the Abilities upgrade; without it the panel stays locked
-    if name ~= "locked" and hasReactorAug(shipManager, AUG_ABILITIES) == 0 then
-        return false
+    local idx = nil
+    for i, k in ipairs(ABILITY_BY_INDEX) do
+        if k == name then idx = i break end
     end
-    if name == "nuke" then
-        local reactor = shipManager:GetSystem(SYS_REACTOR)
-        if not reactor or (reactor.powerState.second or 0) < NUKE_MIN_LEVEL then
-            return false
-        end
+    if not idx then
+        Hyperspace.playerVariables[ABILITY_SELECT_VAR] = 0
+        return true
     end
-    _state(shipManager).ability = name
+    -- debug/console path only: the menu writes this variable directly
+    Hyperspace.playerVariables[ABILITY_SELECT_VAR] = idx
     return true
 end
 
 function mods.lilyinno.auxreactor.getAbility()
-    local shipManager = Hyperspace.ships.player
-    if not shipManager then return "locked" end
-    return _state(shipManager).ability or "locked"
+    return get_installed_ability(Hyperspace.ships.player)
 end
 
 --- Fire the loaded ability.  The panel button is the only caller; a no-op while
@@ -2711,7 +2729,7 @@ function mods.lilyinno.auxreactor.useAbility()
     if not shipManager then return false end
     local state = _state(shipManager)
     if state.broken then return false end
-    local name = state.ability or "locked"
+    local name = get_installed_ability(shipManager)
     if name == "locked" then return false end
     if not ability_gate(name, shipManager, state) then return false end
 
