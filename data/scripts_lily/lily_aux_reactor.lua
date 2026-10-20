@@ -539,6 +539,8 @@ end
 
 local function triggerExplosion(shipManager, fission, heat, roomId)
     if not roomId or roomId < 0 then return end
+    -- containment scrubs most of the ignition risk out of the blast
+    local fireMult = hasReactorAug(shipManager, AUG_CONTAINMENT) > 0 and 0.25 or 1
     local intensity = 1.5 * clamp(fission / MAX_FISSION + heat / MAX_HEAT_SOFT, 0.5, 2)
     local hullDmg = math.min(8, 1 + math.floor(intensity * 4))
     local sysDmg  = math.min(8, math.floor(intensity * 4))
@@ -549,7 +551,7 @@ local function triggerExplosion(shipManager, fission, heat, roomId)
     dmg.iDamage = hullDmg
     dmg.iSystemDamage = 0
     dmg.iPersDamage = 0
-    dmg.fireChance = 10
+    dmg.fireChance = math.ceil(10 * fireMult)
     dmg.iStun = 10
     shipManager:DamageArea(shipManager:GetRoomCenter(roomId), dmg, true)
 
@@ -569,7 +571,7 @@ local function triggerExplosion(shipManager, fission, heat, roomId)
         dmg.iDamage = 0
         dmg.iSystemDamage = math.ceil(sysDmg * 0.5)
         dmg.iPersDamage = math.ceil(crewDmg * 0.5)
-        dmg.fireChance = 5
+        dmg.fireChance = math.ceil(5 * fireMult)
         dmg.breachChance = 5
         dmg.iStun = 5
         shipManager:DamageArea(shipManager:GetRoomCenter(adjRoomId), dmg, true)
@@ -586,7 +588,7 @@ local function triggerExplosion(shipManager, fission, heat, roomId)
                 dmg.iSystemDamage = math.floor(sysDmg * 0.25)
                 dmg.iPersDamage = math.floor(crewDmg * 0.25)
                 dmg.iIonDamage = math.ceil(crewDmg * 0.25)
-                dmg.fireChance = 1
+                dmg.fireChance = math.ceil(1 * fireMult)
                 dmg.breachChance = 3
                 shipManager:DamageArea(shipManager:GetRoomCenter(r2id), dmg, true)
             end
