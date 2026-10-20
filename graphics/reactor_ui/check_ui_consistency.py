@@ -94,7 +94,10 @@ def main():
               + ["waterbar_off", "waterbar_on", "powerbar_off", "powerbar_on",
                  "rod_gauge", "rod_track", "rod",
                  "needle_blue", "needle_red",
-                 "crt_on", "crt_off", "crt_hazard", "fission_hazard", "hs_bright", "rod_aether"])
+                 "crt_on", "crt_off", "crt_hazard", "fission_hazard", "hs_bright", "hs_cool",
+                 "hs_btn_connect_off", "hs_btn_connect_on", "hs_btn_connect_select2",
+                 "hs_btn_disconnect_off", "hs_btn_disconnect_on", "hs_btn_disconnect_select2",
+                 "rod_aether"])
     for base in single:
         expected.add("lily_aux_reactor2_%s.png" % base)
     for icon in btn_keys:

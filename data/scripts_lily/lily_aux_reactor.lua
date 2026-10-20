@@ -257,8 +257,8 @@ local U = {
     BTN_Y = { 61, 71, 81, 91, 101, 111, 121 },
     BTN_W = 12, BTN_H = 8, BTN_H_TALL = 11,
 
-    HS_HIT_DISCONNECT = { x = 9, y = 27, w = 11, h = 11 },
-    HS_HIT_CONNECT = { x = 47, y = 27, w = 11, h = 11 },
+    HS_HIT_DISCONNECT = { x = 9, y = 27, w = 11, h = 8 },
+    HS_HIT_CONNECT = { x = 47, y = 27, w = 11, h = 8 },
     HS_CAPSULE = { x = 24, y = 27, w = 19, h = 7 },
 }
 
@@ -376,6 +376,7 @@ local function load_prim_set()
     t.needleBlue = uiPrim("systemUI/lily_aux_reactor2_needle_blue.png")
     t.needleRed = uiPrim("systemUI/lily_aux_reactor2_needle_red.png")
     t.fissionHazard = uiPrim("systemUI/lily_aux_reactor2_fission_hazard.png")
+    t.hsCool = uiPrim("systemUI/lily_aux_reactor2_hs_cool.png")
     t.hsBright = uiPrim("systemUI/lily_aux_reactor2_hs_bright.png")
     t.crtOn = uiPrim("systemUI/lily_aux_reactor2_crt_on.png")
     t.crtOff = uiPrim("systemUI/lily_aux_reactor2_crt_off.png")
@@ -796,6 +797,21 @@ local function make_button(systemBox, key, icon, variant, slot)
     btn.hitbox.h = h
     btn.bActive = false
     systemBox.table[key] = btn
+    return btn
+end
+
+-- The heatsink loop keys are engine buttons like the others: bActive carries
+-- "this cannot be pressed right now", so the connect key greys out while the
+-- loop is up and the disconnect key greys out while it is cut.
+local function make_hs_button(which, rect)
+    local btn = Hyperspace.Button()
+    btn:OnInit("systemUI/lily_aux_reactor2_hs_btn_" .. which,
+        Hyperspace.Point(U.REACTOR_X + rect.x, U.REACTOR_Y + rect.y))
+    btn.hitbox.x = 0
+    btn.hitbox.y = 0
+    btn.hitbox.w = rect.w
+    btn.hitbox.h = rect.h
+    btn.bActive = true
     return btn
 end
 
@@ -1256,7 +1272,9 @@ local function render_reactor_box(systemBox)
         local ab = tbl["abilityBtn_" .. icon .. "_n"]
         if ab then
             if icon == ability then
-                ab.bActive = canActivate and not scram
+                -- greyed while the ability is on cooldown, or none is fitted
+                local cd = (state.abilityCooldowns or {})[icon] or 0
+                ab.bActive = canActivate and not scram and cd <= 0 and icon ~= "locked"
                 ab:OnRender()
                 if ab.bHover then
                     tip = string.format(
@@ -1299,8 +1317,21 @@ local function render_reactor_box(systemBox)
 
     -- 12. heatsink row (full panel only): cut the loop, lit capsule when live
     if hasHsAug then
-        -- stored heat: the capsule fills with the bright art from the left
+        -- keys exist only with the augment: the compact frame has no room for them
+        local tbl = systemBox.table
+        if not tbl.hsBtnConnect then
+            tbl.hsBtnConnect = make_hs_button("connect", U.HS_HIT_CONNECT)
+            tbl.hsBtnDisconnect = make_hs_button("disconnect", U.HS_HIT_DISCONNECT)
+        end
+        tbl.hsBtnConnect.bActive = not hsConnected
+        tbl.hsBtnDisconnect.bActive = hsConnected
+        if not tbl.hsBtnConnect.bActive then tbl.hsBtnConnect.bHover = false end
+        if not tbl.hsBtnDisconnect.bActive then tbl.hsBtnDisconnect.bHover = false end
+
+        -- resting copper, then the hot art clipped to the saturation build-up
         local cap = U.HS_CAPSULE
+        ---@diagnostic disable-next-line: param-type-mismatch
+        Graphics.CSurface.GL_RenderPrimitive(P.hsCool)
         local satRatio = clamp((state.hsSaturation or 0) / HS_SATURATION, 0, 1)
         if satRatio > 0 then
             local fillW = math.floor(cap.w * satRatio + 0.5)
@@ -1316,25 +1347,15 @@ local function render_reactor_box(systemBox)
             ---@diagnostic disable-next-line: param-type-mismatch
             Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_IGNORE, 1, 1)
         end
-        -- loop state: green frame while connected, red while cut
-        local frame = hsConnected and Graphics.GL_Color(0.30, 0.95, 0.45, 0.75)
-            or Graphics.GL_Color(0.95, 0.30, 0.22, 0.75)
-        local fx, fy = U.REACTOR_X + cap.x - 1, U.REACTOR_Y + cap.y - 1
+        -- loop state: two fat bars down the sides of the capsule only, so the
+        -- colour reads without boxing the whole thing in
+        local frame = hsConnected and Graphics.GL_Color(0.30, 0.95, 0.45, 0.85)
+            or Graphics.GL_Color(0.95, 0.30, 0.22, 0.85)
         ---@diagnostic disable-next-line: param-type-mismatch
-        Graphics.CSurface.GL_DrawRect(fx, fy, cap.w + 2, 1, frame)
-        Graphics.CSurface.GL_DrawRect(fx, fy + cap.h + 1, cap.w + 2, 1, frame)
-        Graphics.CSurface.GL_DrawRect(fx, fy, 1, cap.h + 2, frame)
-        Graphics.CSurface.GL_DrawRect(fx + cap.w + 1, fy, 1, cap.h + 2, frame)
-        local hsHover = state._hsHover
-        if hsHover then
-            local hb = (hsHover == "connect") and U.HS_HIT_CONNECT or U.HS_HIT_DISCONNECT
-            local col = Graphics.GL_Color(1, 1, 0.45, 0.55)
-            ---@diagnostic disable-next-line: param-type-mismatch
-            Graphics.CSurface.GL_DrawRect(U.REACTOR_X + hb.x - 1, U.REACTOR_Y + hb.y - 1,
-                hb.w + 2, 1, col)
-            Graphics.CSurface.GL_DrawRect(U.REACTOR_X + hb.x - 1, U.REACTOR_Y + hb.y + hb.h,
-                hb.w + 2, 1, col)
-        end
+        Graphics.CSurface.GL_DrawRect(U.REACTOR_X + cap.x - 3, U.REACTOR_Y + cap.y - 1,
+            2, cap.h + 2, frame)
+        Graphics.CSurface.GL_DrawRect(U.REACTOR_X + cap.x + cap.w + 1,
+            U.REACTOR_Y + cap.y - 1, 2, cap.h + 2, frame)
     end
 
     mods.lilyinno.profiler.exit("react_render_sysbox")
@@ -1415,18 +1436,12 @@ local function reactor_mouse_move(systemBox, x, y)
         end
     end
 
-    -- heatsink keys live in the panel art, so they are hit-tested by rect
+    -- heatsink keys are Button objects: hover and "cannot press" come from them
     state._hsHover = nil
-    if hasHsAug then
-        local hb = U.HS_HIT_CONNECT
-        if mx >= hb.x and mx < hb.x + hb.w and my >= hb.y and my < hb.y + hb.h then
-            state._hsHover = "connect"
-        else
-            hb = U.HS_HIT_DISCONNECT
-            if mx >= hb.x and mx < hb.x + hb.w and my >= hb.y and my < hb.y + hb.h then
-                state._hsHover = "disconnect"
-            end
-        end
+    local hsConn, hsDisc = tbl.hsBtnConnect, tbl.hsBtnDisconnect
+    if hsConn and hsDisc then
+        if hsConn.bHover then state._hsHover = "connect"
+        elseif hsDisc.bHover then state._hsHover = "disconnect" end
     end
 
     state._lastMouseX = mx
@@ -1477,8 +1492,12 @@ local function reactor_click(systemBox, shift)
     if state._hsHover then
         -- cut or restore the heatsink loop; the cooling itself still needs the
         -- Extra Heatsinks augment and heat at or above nominal
-        state.heatsinkConnected = (state._hsHover == "connect")
-        Hyperspace.Sounds:PlaySoundMix("lily_aux_reactor_connect", -1, false)
+        local hsKey = (state._hsHover == "connect") and "hsBtnConnect" or "hsBtnDisconnect"
+        local hb = tbl[hsKey]
+        if hb and hb.bHover and hb.bActive then
+            state.heatsinkConnected = (state._hsHover == "connect")
+            Hyperspace.Sounds:PlaySoundMix("lily_aux_reactor_connect", -1, false)
+        end
         return Defines.Chain.CONTINUE
     end
 
@@ -1808,7 +1827,7 @@ local function reactor_ship_loop(shipManager)
     local maxPwr = reactor.powerState.second
     local health = reactor.healthState.first
     local maxHealth = reactor.healthState.second
-    local level = reactor:GetEffectivePower()
+    local level = reactor.healthState.second
 
     local suffix = shipManager.iShipId == 0 and "0" or "1"
 
@@ -2586,7 +2605,7 @@ local function ability_nuke(shipManager, state)
 
     local from = shipManager:GetRoomCenter(reactor.roomId)
     -- SWIG vectors are 0-based: randomise in [0, size-1]
-    local roomId = rooms[math.random(roomCount) - 1]:GetId()
+    local roomId = rooms[math.random(roomCount) - 1].iRoomId
     local to = enemy:GetRoomCenter(roomId)
     local bp = Hyperspace.Blueprints:GetWeaponBlueprint("LILY_AUX_REACTOR_NUKE")
     local space = Hyperspace.App.world.space

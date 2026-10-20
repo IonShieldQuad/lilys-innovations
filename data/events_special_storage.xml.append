@@ -29,6 +29,10 @@
         <text>Fiber Liner.</text>
         <event load="STORAGE_CHECK_SYSTEM_LILY_FIBER_LINER"/>
     </mod-append:choice>
+    <mod-append:choice req="lily_aux_reactor" hidden="true" blue="false">
+        <text>Aux. Reactor.</text>
+        <event load="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR"/>
+    </mod-append:choice>
     <mod-append:choice req="oxygen" hidden="true" blue="false">
         <text>Life Support.</text>
         <event load="STORAGE_CHECK_SYSTEM_OXYGEN"/>
@@ -4058,6 +4062,309 @@ Incompatible with battery performance upgrades.]</text>
 </event>
 
 
+<event name="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR">
+    <text>Which reactor upgrade do you want to install?</text>
+    <choice req="UPG_LILY_REACTOR_HEATSINKS" lvl="1" max_group="1" blue="false" hidden="true">
+        <text>Extra Heatsinks. [ALREADY INSTALLED]</text>
+        <event load="OPTION_INVALID"/>
+    </choice>
+    <choice req="UPG_LILY_REACTOR_HEATSINKS" lvl="0" max_group="1" blue="false" hidden="true">
+        <text>Extra Heatsinks. [Cost: 40~]</text>
+        <event load="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_HEATSINKS"/>
+    </choice>
+    <choice req="UPG_LILY_REACTOR_CONTAINMENT" lvl="1" max_group="2" blue="false" hidden="true">
+        <text>Containment Protocols. [ALREADY INSTALLED]</text>
+        <event load="OPTION_INVALID"/>
+    </choice>
+    <choice req="UPG_LILY_REACTOR_CONTAINMENT" lvl="0" max_group="2" blue="false" hidden="true">
+        <text>Containment Protocols. [Cost: 30~]</text>
+        <event load="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_CONTAINMENT"/>
+    </choice>
+    <choice req="UPG_LILY_REACTOR_CASING" lvl="1" max_group="3" blue="false" hidden="true">
+        <text>Reinforced Casing. [ALREADY INSTALLED]</text>
+        <event load="OPTION_INVALID"/>
+    </choice>
+    <choice req="UPG_LILY_REACTOR_CASING" lvl="0" max_group="3" blue="false" hidden="true">
+        <text>Reinforced Casing. [Cost: 40~]</text>
+        <event load="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_CASING"/>
+    </choice>
+    <choice req="UPG_LILY_REACTOR_ABILITIES" lvl="1" max_group="4" blue="false" hidden="true">
+        <text>Reactor Abilities. [ALREADY INSTALLED]</text>
+        <event load="OPTION_INVALID"/>
+    </choice>
+    <choice req="UPG_LILY_REACTOR_ABILITIES" lvl="0" max_group="4" blue="false" hidden="true">
+        <text>Reactor Abilities. [Cost: 55~]</text>
+        <event load="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_ABILITIES"/>
+    </choice>
+    <choice hidden="true" blue="false">
+        <text>Back.</text>
+        <event load="STORAGE_CHECK_SYSTEM"/>
+    </choice>
+</event>
+
+<mod:findName type="event" name="STORAGE_CHECK_BUTTON">
+    <mod-append:choice req="UPG_LILY_REACTOR_ABILITIES" lvl="1" max_group="2" blue="false" hidden="true">
+        <text>Select the Aux. Reactor ability.</text>
+        <event load="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_ABILITY"/>
+    </mod-append:choice>
+</mod:findName>
+
+
+<event name="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_ABILITY">
+    <text>Select which ability should the reactor use? Only one can be installed at a time.</text>
+    <choice req="UPG_LILY_REACTOR_ABILITIES" lvl="1" blue="false" hidden="true">
+        <text>Water Dump.</text>
+        <event>
+            <text>You set the reactor ability to Water Dump.</text>
+            <variable name="lily_aux_reactor_ability_select" op="set" val="1"/>
+            <choice>
+                <text>Continue...</text>
+                <event load="STORAGE_CHECK"/>
+            </choice>
+        </event>
+    </choice>
+    <choice req="UPG_LILY_REACTOR_ABILITIES" lvl="1" blue="false" hidden="true">
+        <text>Radiation Vent.</text>
+        <event>
+            <text>You set the reactor ability to Radiation Vent.</text>
+            <variable name="lily_aux_reactor_ability_select" op="set" val="2"/>
+            <choice>
+                <text>Continue...</text>
+                <event load="STORAGE_CHECK"/>
+            </choice>
+        </event>
+    </choice>
+    <choice req="UPG_LILY_REACTOR_ABILITIES" lvl="1" blue="false" hidden="true">
+        <text>Surge.</text>
+        <event>
+            <text>You set the reactor ability to Surge.</text>
+            <variable name="lily_aux_reactor_ability_select" op="set" val="3"/>
+            <choice>
+                <text>Continue...</text>
+                <event load="STORAGE_CHECK"/>
+            </choice>
+        </event>
+    </choice>
+    <choice req="lily_aux_reactor" lvl="5" max_lvl="5" blue="false" hidden="true">
+        <text>Nuke.</text>
+        <event>
+            <text>You set the reactor ability to Nuke.</text>
+            <variable name="lily_aux_reactor_ability_select" op="set" val="4"/>
+            <choice>
+                <text>Continue...</text>
+                <event load="STORAGE_CHECK"/>
+            </choice>
+        </event>
+    </choice>
+    <choice req="lily_aux_reactor" max_lvl="4" blue="false" hidden="true">
+        <text>Nuke. [Needs Aux. Reactor level 5]</text>
+        <event load="OPTION_INVALID"/>
+    </choice>
+    <choice req="pilot" lvl="1" blue="false" hidden="true">
+        <text>Nevermind.</text>
+        <event load="STORAGE_CHECK"/>
+    </choice>
+</event>
+
+<event name="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_HEATSINKS">
+    <text>You are about to install the Extra Heatsinks upgrade.
+	[Effects: Adds a heatsink bank to the reactor: a connected sink pulls heat out of the core, but saturates and conducts worse as it fills. Disconnect it to let it cool and shed saturation.]</text>
+
+    <choice req="lily_aux_reactor" lvl="3" max_group="0" blue="false" hidden="true">
+        <text>Perform the upgrade.</text>
+        <event>
+            <text>You install the upgrade.</text>
+            <item_modify>
+                <item type="scrap" min="-40" max="-40"/>
+            </item_modify>
+            <choice hidden="true">
+                <text>Continue...</text>
+                <event load="INSTALL_LILY_AUX_REACTOR_HEATSINKS"/>
+            </choice>
+        </event>
+    </choice>
+    <choice req="lily_aux_reactor" max_group="0" blue="false" hidden="true">
+        <text>This upgrade is unavailable. You need Aux. Reactor level 3.</text>
+        <event load="OPTION_INVALID"/>
+    </choice>
+    <choice req="EX_LILY_REACTOR_HEATSINKS" max_group="1" blue="false" hidden="true">
+        <text>Install the External Augment internally.</text>
+        <event>
+            <text>You convert the augment into an internal upgrade.</text>
+            <augment type="remove" name="EX_LILY_REACTOR_HEATSINKS"/>
+            <choice hidden="true">
+                <text>Continue...</text>
+                <event load="INSTALL_LILY_AUX_REACTOR_HEATSINKS_FREE"/>
+            </choice>
+        </event>
+    </choice>
+    <choice req="pilot" lvl="1" max_group="2" blue="false" hidden="true">
+        <text>Nevermind.</text>
+        <event load="STORAGE_CHECK_SYSTEM_LOAD"/>
+    </choice>
+</event>
+
+<event name="INSTALL_LILY_AUX_REACTOR_HEATSINKS">
+    <variable name="loc_internal_upgrades" op="add" val="1"/>
+    <hiddenAug>UPG_LILY_REACTOR_HEATSINKS</hiddenAug>
+    <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
+</event>
+
+<event name="INSTALL_LILY_AUX_REACTOR_HEATSINKS_FREE">
+    <variable name="loc_internal_upgrades" op="add" val="1"/>
+    <hiddenAug>UPG_LILY_REACTOR_HEATSINKS</hiddenAug>
+    <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
+</event>
+
+<event name="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_CONTAINMENT">
+    <text>You are about to install the Containment Protocols upgrade.
+	[Effects: Scrubs reactor radiation before it reaches the crew and cuts the chance an overload sets the reactor room alight.]</text>
+
+    <choice req="lily_aux_reactor" lvl="2" max_group="0" blue="false" hidden="true">
+        <text>Perform the upgrade.</text>
+        <event>
+            <text>You install the upgrade.</text>
+            <item_modify>
+                <item type="scrap" min="-30" max="-30"/>
+            </item_modify>
+            <choice hidden="true">
+                <text>Continue...</text>
+                <event load="INSTALL_LILY_AUX_REACTOR_CONTAINMENT"/>
+            </choice>
+        </event>
+    </choice>
+    <choice req="lily_aux_reactor" max_group="0" blue="false" hidden="true">
+        <text>This upgrade is unavailable. You need Aux. Reactor level 2.</text>
+        <event load="OPTION_INVALID"/>
+    </choice>
+    <choice req="EX_LILY_REACTOR_CONTAINMENT" max_group="1" blue="false" hidden="true">
+        <text>Install the External Augment internally.</text>
+        <event>
+            <text>You convert the augment into an internal upgrade.</text>
+            <augment type="remove" name="EX_LILY_REACTOR_CONTAINMENT"/>
+            <choice hidden="true">
+                <text>Continue...</text>
+                <event load="INSTALL_LILY_AUX_REACTOR_CONTAINMENT_FREE"/>
+            </choice>
+        </event>
+    </choice>
+    <choice req="pilot" lvl="1" max_group="2" blue="false" hidden="true">
+        <text>Nevermind.</text>
+        <event load="STORAGE_CHECK_SYSTEM_LOAD"/>
+    </choice>
+</event>
+
+<event name="INSTALL_LILY_AUX_REACTOR_CONTAINMENT">
+    <variable name="loc_internal_upgrades" op="add" val="1"/>
+    <hiddenAug>UPG_LILY_REACTOR_CONTAINMENT</hiddenAug>
+    <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
+</event>
+
+<event name="INSTALL_LILY_AUX_REACTOR_CONTAINMENT_FREE">
+    <variable name="loc_internal_upgrades" op="add" val="1"/>
+    <hiddenAug>UPG_LILY_REACTOR_CONTAINMENT</hiddenAug>
+    <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
+</event>
+
+<event name="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_CASING">
+    <text>You are about to install the Reinforced Casing upgrade.
+	[Effects: Armours the core: 30% chance to shrug off system damage outright, softer damage when it lands, and a smaller stability penalty for taking a hit.]</text>
+
+    <choice req="lily_aux_reactor" lvl="2" max_group="0" blue="false" hidden="true">
+        <text>Perform the upgrade.</text>
+        <event>
+            <text>You install the upgrade.</text>
+            <item_modify>
+                <item type="scrap" min="-40" max="-40"/>
+            </item_modify>
+            <choice hidden="true">
+                <text>Continue...</text>
+                <event load="INSTALL_LILY_AUX_REACTOR_CASING"/>
+            </choice>
+        </event>
+    </choice>
+    <choice req="lily_aux_reactor" max_group="0" blue="false" hidden="true">
+        <text>This upgrade is unavailable. You need Aux. Reactor level 2.</text>
+        <event load="OPTION_INVALID"/>
+    </choice>
+    <choice req="EX_LILY_REACTOR_CASING" max_group="1" blue="false" hidden="true">
+        <text>Install the External Augment internally.</text>
+        <event>
+            <text>You convert the augment into an internal upgrade.</text>
+            <augment type="remove" name="EX_LILY_REACTOR_CASING"/>
+            <choice hidden="true">
+                <text>Continue...</text>
+                <event load="INSTALL_LILY_AUX_REACTOR_CASING_FREE"/>
+            </choice>
+        </event>
+    </choice>
+    <choice req="pilot" lvl="1" max_group="2" blue="false" hidden="true">
+        <text>Nevermind.</text>
+        <event load="STORAGE_CHECK_SYSTEM_LOAD"/>
+    </choice>
+</event>
+
+<event name="INSTALL_LILY_AUX_REACTOR_CASING">
+    <variable name="loc_internal_upgrades" op="add" val="1"/>
+    <hiddenAug>UPG_LILY_REACTOR_CASING</hiddenAug>
+    <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
+</event>
+
+<event name="INSTALL_LILY_AUX_REACTOR_CASING_FREE">
+    <variable name="loc_internal_upgrades" op="add" val="1"/>
+    <hiddenAug>UPG_LILY_REACTOR_CASING</hiddenAug>
+    <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
+</event>
+
+<event name="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_ABILITIES">
+    <text>You are about to install the Reactor Abilities upgrade.
+	[Effects: Unlocks the reactor's ability key so one ability can be installed and swapped: Water Dump, Radiation Vent, Surge or Nuke. The Nuke requires the reactor at level 5 to install and fire.]</text>
+
+    <choice req="lily_aux_reactor" lvl="5" max_group="0" blue="false" hidden="true">
+        <text>Perform the upgrade.</text>
+        <event>
+            <text>You install the upgrade.</text>
+            <item_modify>
+                <item type="scrap" min="-55" max="-55"/>
+            </item_modify>
+            <choice hidden="true">
+                <text>Continue...</text>
+                <event load="INSTALL_LILY_AUX_REACTOR_ABILITIES"/>
+            </choice>
+        </event>
+    </choice>
+    <choice req="lily_aux_reactor" max_group="0" blue="false" hidden="true">
+        <text>This upgrade is unavailable. You need Aux. Reactor level 5.</text>
+        <event load="OPTION_INVALID"/>
+    </choice>
+    <choice req="EX_LILY_REACTOR_ABILITIES" max_group="1" blue="false" hidden="true">
+        <text>Install the External Augment internally.</text>
+        <event>
+            <text>You convert the augment into an internal upgrade.</text>
+            <augment type="remove" name="EX_LILY_REACTOR_ABILITIES"/>
+            <choice hidden="true">
+                <text>Continue...</text>
+                <event load="INSTALL_LILY_AUX_REACTOR_ABILITIES_FREE"/>
+            </choice>
+        </event>
+    </choice>
+    <choice req="pilot" lvl="1" max_group="2" blue="false" hidden="true">
+        <text>Nevermind.</text>
+        <event load="STORAGE_CHECK_SYSTEM_LOAD"/>
+    </choice>
+</event>
+
+<event name="INSTALL_LILY_AUX_REACTOR_ABILITIES">
+    <variable name="loc_internal_upgrades" op="add" val="1"/>
+    <hiddenAug>UPG_LILY_REACTOR_ABILITIES</hiddenAug>
+    <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
+</event>
+
+<event name="INSTALL_LILY_AUX_REACTOR_ABILITIES_FREE">
+    <variable name="loc_internal_upgrades" op="add" val="1"/>
+    <hiddenAug>UPG_LILY_REACTOR_ABILITIES</hiddenAug>
+    <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
+</event>
 
 
 
@@ -4150,309 +4457,15 @@ Incompatible with battery performance upgrades.]</text>
 </event>
 
 
-</FTL>
 
-<mod:findName type="event" name="STORAGE_CHECK_SYSTEM">
-    <mod-append:choice req="lily_aux_reactor" hidden="true" blue="false">
-        <text>Aux. Reactor.</text>
-        <event load="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR"/>
-    </mod-append:choice>
-</mod:findName>
-
-<event name="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR">
-    <text>Which reactor upgrade do you want to install?</text>
-    <choice req="UPG_LILY_REACTOR_HEATSINKS" lvl="1" max_group="20" blue="false" hidden="true">
-        <text>Extra Heatsinks. [ALREADY INSTALLED]</text>
-        <event load="OPTION_INVALID"/>
-    </choice>
-    <choice req="UPG_LILY_REACTOR_HEATSINKS" lvl="0" max_group="20" blue="false" hidden="true">
-        <text>Extra Heatsinks. [Cost: 40~]</text>
-        <event load="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_HEATSINKS"/>
-    </choice>
-    <choice req="UPG_LILY_REACTOR_CONTAINMENT" lvl="1" max_group="21" blue="false" hidden="true">
-        <text>Containment Protocols. [ALREADY INSTALLED]</text>
-        <event load="OPTION_INVALID"/>
-    </choice>
-    <choice req="UPG_LILY_REACTOR_CONTAINMENT" lvl="0" max_group="21" blue="false" hidden="true">
-        <text>Containment Protocols. [Cost: 30~]</text>
-        <event load="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_CONTAINMENT"/>
-    </choice>
-    <choice req="UPG_LILY_REACTOR_CASING" lvl="1" max_group="22" blue="false" hidden="true">
-        <text>Reinforced Casing. [ALREADY INSTALLED]</text>
-        <event load="OPTION_INVALID"/>
-    </choice>
-    <choice req="UPG_LILY_REACTOR_CASING" lvl="0" max_group="22" blue="false" hidden="true">
-        <text>Reinforced Casing. [Cost: 40~]</text>
-        <event load="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_CASING"/>
-    </choice>
-    <choice req="UPG_LILY_REACTOR_ABILITIES" lvl="1" max_group="23" blue="false" hidden="true">
-        <text>Reactor Abilities. [ALREADY INSTALLED]</text>
-        <event load="OPTION_INVALID"/>
-    </choice>
-    <choice req="UPG_LILY_REACTOR_ABILITIES" lvl="0" max_group="23" blue="false" hidden="true">
-        <text>Reactor Abilities. [Cost: 55~]</text>
-        <event load="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_ABILITIES"/>
-    </choice>
-    <choice hidden="true" blue="false">
-        <text>Back.</text>
-        <event load="STORAGE_CHECK_SYSTEM"/>
-    </choice>
-</event>
-
-
-<event name="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_ABILITY">
-    <text>Which ability should the reactor key hold? Only one can be installed at a time.</text>
-    <choice req="UPG_LILY_REACTOR_ABILITIES" lvl="1" blue="false" hidden="true">
-        <text>Water Dump.</text>
-        <event>
-            <text>You set the reactor key to Water Dump.</text>
-            <variable name="lily_aux_reactor_ability_select" op="set" val="1"/>
-            <choice>
-                <text>Continue...</text>
-                <event load="STORAGE_CHECK"/>
-            </choice>
-        </event>
-    </choice>
-    <choice req="UPG_LILY_REACTOR_ABILITIES" lvl="1" blue="false" hidden="true">
-        <text>Radiation Vent.</text>
-        <event>
-            <text>You set the reactor key to Radiation Vent.</text>
-            <variable name="lily_aux_reactor_ability_select" op="set" val="2"/>
-            <choice>
-                <text>Continue...</text>
-                <event load="STORAGE_CHECK"/>
-            </choice>
-        </event>
-    </choice>
-    <choice req="UPG_LILY_REACTOR_ABILITIES" lvl="1" blue="false" hidden="true">
-        <text>Surge.</text>
-        <event>
-            <text>You set the reactor key to Surge.</text>
-            <variable name="lily_aux_reactor_ability_select" op="set" val="3"/>
-            <choice>
-                <text>Continue...</text>
-                <event load="STORAGE_CHECK"/>
-            </choice>
-        </event>
-    </choice>
-    <choice req="lily_aux_reactor" lvl="5" max_lvl="5" blue="false" hidden="true">
-        <text>Nuke.</text>
-        <event>
-            <text>You set the reactor key to Nuke.</text>
-            <variable name="lily_aux_reactor_ability_select" op="set" val="4"/>
-            <choice>
-                <text>Continue...</text>
-                <event load="STORAGE_CHECK"/>
-            </choice>
-        </event>
-    </choice>
-    <choice req="lily_aux_reactor" max_lvl="4" blue="false" hidden="true">
-        <text>Nuke. [Needs Aux. Reactor level 5]</text>
-        <event load="OPTION_INVALID"/>
-    </choice>
-    <choice hidden="true" blue="false">
-        <text>None. Lock the key.</text>
-        <event>
-            <text>The key is locked.</text>
-            <variable name="lily_aux_reactor_ability_select" op="set" val="0"/>
-            <choice>
-                <text>Continue...</text>
-                <event load="STORAGE_CHECK"/>
-            </choice>
-        </event>
-    </choice>
-</event>
-
-<event name="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_HEATSINKS">
-    <text>You are about to install the Extra Heatsinks upgrade.
-	[Effects: Adds a heatsink bank to the reactor: a connected sink pulls heat out of the core, but saturates and conducts worse as it fills. Disconnect it to let it cool and shed saturation.]</text>
-
-    <choice req="lily_aux_reactor" lvl="3" max_group="0" blue="false" hidden="true">
-        <text>Perform the upgrade.</text>
-        <event>
-            <text>You install the upgrade.</text>
-            <item_modify>
-                <item type="scrap" min="-40" max="-40"/>
-            </item_modify>
-            <choice hidden="true">
-                <text>Continue...</text>
-                <event load="INSTALL_LILY_AUX_REACTOR_HEATSINKS"/>
-            </choice>
-        </event>
-    </choice>
-    <choice req="lily_aux_reactor" max_group="0" blue="false" hidden="true">
-        <text>This upgrade is unavailable. You need Aux. Reactor level 3.</text>
-        <event load="OPTION_INVALID"/>
-    </choice>
-    <choice req="EX_UPG_LILY_REACTOR_HEATSINKS" max_group="1" blue="false" hidden="true">
-        <text>Install the External Augment internally.</text>
-        <event>
-            <text>You convert the augment into an internal upgrade.</text>
-            <augment type="remove" name="EX_UPG_LILY_REACTOR_HEATSINKS"/>
-            <choice hidden="true">
-                <text>Continue...</text>
-                <event load="INSTALL_LILY_AUX_REACTOR_HEATSINKS_FREE"/>
-            </choice>
-        </event>
-    </choice>
-</event>
-
-<event name="INSTALL_LILY_AUX_REACTOR_HEATSINKS">
-    <variable name="loc_internal_upgrades" op="add" val="1"/>
-    <hiddenAug>UPG_LILY_REACTOR_HEATSINKS</hiddenAug>
-    <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
-</event>
-
-<event name="INSTALL_LILY_AUX_REACTOR_HEATSINKS_FREE">
-    <variable name="loc_internal_upgrades" op="add" val="1"/>
-    <hiddenAug>UPG_LILY_REACTOR_HEATSINKS</hiddenAug>
-    <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
-</event>
-
-<event name="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_CONTAINMENT">
-    <text>You are about to install the Containment Protocols upgrade.
-	[Effects: Scrubs reactor radiation before it reaches the crew and cuts the chance an overload sets the reactor room alight.]</text>
-
-    <choice req="lily_aux_reactor" lvl="2" max_group="0" blue="false" hidden="true">
-        <text>Perform the upgrade.</text>
-        <event>
-            <text>You install the upgrade.</text>
-            <item_modify>
-                <item type="scrap" min="-30" max="-30"/>
-            </item_modify>
-            <choice hidden="true">
-                <text>Continue...</text>
-                <event load="INSTALL_LILY_AUX_REACTOR_CONTAINMENT"/>
-            </choice>
-        </event>
-    </choice>
-    <choice req="lily_aux_reactor" max_group="0" blue="false" hidden="true">
-        <text>This upgrade is unavailable. You need Aux. Reactor level 2.</text>
-        <event load="OPTION_INVALID"/>
-    </choice>
-    <choice req="EX_UPG_LILY_REACTOR_CONTAINMENT" max_group="1" blue="false" hidden="true">
-        <text>Install the External Augment internally.</text>
-        <event>
-            <text>You convert the augment into an internal upgrade.</text>
-            <augment type="remove" name="EX_UPG_LILY_REACTOR_CONTAINMENT"/>
-            <choice hidden="true">
-                <text>Continue...</text>
-                <event load="INSTALL_LILY_AUX_REACTOR_CONTAINMENT_FREE"/>
-            </choice>
-        </event>
-    </choice>
-</event>
-
-<event name="INSTALL_LILY_AUX_REACTOR_CONTAINMENT">
-    <variable name="loc_internal_upgrades" op="add" val="1"/>
-    <hiddenAug>UPG_LILY_REACTOR_CONTAINMENT</hiddenAug>
-    <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
-</event>
-
-<event name="INSTALL_LILY_AUX_REACTOR_CONTAINMENT_FREE">
-    <variable name="loc_internal_upgrades" op="add" val="1"/>
-    <hiddenAug>UPG_LILY_REACTOR_CONTAINMENT</hiddenAug>
-    <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
-</event>
-
-<event name="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_CASING">
-    <text>You are about to install the Reinforced Casing upgrade.
-	[Effects: Armours the core: 30% chance to shrug off system damage outright, softer damage when it lands, and a smaller stability penalty for taking a hit.]</text>
-
-    <choice req="lily_aux_reactor" lvl="2" max_group="0" blue="false" hidden="true">
-        <text>Perform the upgrade.</text>
-        <event>
-            <text>You install the upgrade.</text>
-            <item_modify>
-                <item type="scrap" min="-40" max="-40"/>
-            </item_modify>
-            <choice hidden="true">
-                <text>Continue...</text>
-                <event load="INSTALL_LILY_AUX_REACTOR_CASING"/>
-            </choice>
-        </event>
-    </choice>
-    <choice req="lily_aux_reactor" max_group="0" blue="false" hidden="true">
-        <text>This upgrade is unavailable. You need Aux. Reactor level 2.</text>
-        <event load="OPTION_INVALID"/>
-    </choice>
-    <choice req="EX_UPG_LILY_REACTOR_CASING" max_group="1" blue="false" hidden="true">
-        <text>Install the External Augment internally.</text>
-        <event>
-            <text>You convert the augment into an internal upgrade.</text>
-            <augment type="remove" name="EX_UPG_LILY_REACTOR_CASING"/>
-            <choice hidden="true">
-                <text>Continue...</text>
-                <event load="INSTALL_LILY_AUX_REACTOR_CASING_FREE"/>
-            </choice>
-        </event>
-    </choice>
-</event>
-
-<event name="INSTALL_LILY_AUX_REACTOR_CASING">
-    <variable name="loc_internal_upgrades" op="add" val="1"/>
-    <hiddenAug>UPG_LILY_REACTOR_CASING</hiddenAug>
-    <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
-</event>
-
-<event name="INSTALL_LILY_AUX_REACTOR_CASING_FREE">
-    <variable name="loc_internal_upgrades" op="add" val="1"/>
-    <hiddenAug>UPG_LILY_REACTOR_CASING</hiddenAug>
-    <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
-</event>
-
-<event name="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_ABILITIES">
-    <text>You are about to install the Reactor Abilities upgrade.
-	[Effects: Unlocks the reactor's ability key so one ability can be installed and swapped: Water Dump, Radiation Vent, Surge or Nuke. The Nuke requires the reactor at level 5 to install and fire.]</text>
-
-    <choice req="lily_aux_reactor" lvl="5" max_group="0" blue="false" hidden="true">
-        <text>Perform the upgrade.</text>
-        <event>
-            <text>You install the upgrade.</text>
-            <item_modify>
-                <item type="scrap" min="-55" max="-55"/>
-            </item_modify>
-            <choice hidden="true">
-                <text>Continue...</text>
-                <event load="INSTALL_LILY_AUX_REACTOR_ABILITIES"/>
-            </choice>
-        </event>
-    </choice>
-    <choice req="lily_aux_reactor" max_group="0" blue="false" hidden="true">
-        <text>This upgrade is unavailable. You need Aux. Reactor level 5.</text>
-        <event load="OPTION_INVALID"/>
-    </choice>
-    <choice req="EX_UPG_LILY_REACTOR_ABILITIES" max_group="1" blue="false" hidden="true">
-        <text>Install the External Augment internally.</text>
-        <event>
-            <text>You convert the augment into an internal upgrade.</text>
-            <augment type="remove" name="EX_UPG_LILY_REACTOR_ABILITIES"/>
-            <choice hidden="true">
-                <text>Continue...</text>
-                <event load="INSTALL_LILY_AUX_REACTOR_ABILITIES_FREE"/>
-            </choice>
-        </event>
-    </choice>
-</event>
-
-<event name="INSTALL_LILY_AUX_REACTOR_ABILITIES">
-    <variable name="loc_internal_upgrades" op="add" val="1"/>
-    <hiddenAug>UPG_LILY_REACTOR_ABILITIES</hiddenAug>
-    <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
-</event>
-
-<event name="INSTALL_LILY_AUX_REACTOR_ABILITIES_FREE">
-    <variable name="loc_internal_upgrades" op="add" val="1"/>
-    <hiddenAug>UPG_LILY_REACTOR_ABILITIES</hiddenAug>
-    <loadEvent>STORAGE_CHECK_SYSTEM</loadEvent>
-</event>
 
 <!-- Base Multiverse's DROPOINT_SUPPLY_DEPOT does <event load="DROPOINT_SUPPLY_DEPOT_LIST"/>,
      but that name is an <eventList>, not an <event>: FTL prints "Null event creation"
      and then crashes on the null event.  Point it at a concrete member instead. -->
-<mod:findName type="event" name="DROPOINT_SUPPLY_DEPOT">
+<!--mod:findName type="event" name="DROPOINT_SUPPLY_DEPOT">
     <mod:findLike type="event">
         <mod:selector load="DROPOINT_SUPPLY_DEPOT_LIST"/>
         <mod:setAttributes load="DROPOINT_SUPPLY_DEPOT_NORMAL"/>
     </mod:findLike>
-</mod:findName>
+</mod:findName-->
+</FTL>

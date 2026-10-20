@@ -70,8 +70,8 @@ BTN_Y = [61, 71, 81, 91, 101, 111, 121]
 BTN_H = [8, 8, 8, 8, 8, 8, 11]
 
 # heatsink control row (full panel only): two round keys + the striped capsule
-HS_DISCONNECT = (9, 27, 11, 11)
-HS_CONNECT = (47, 27, 11, 11)
+HS_DISCONNECT = (9, 27, 11, 8)
+HS_CONNECT = (47, 27, 11, 8)
 HS_CAPSULE = (24, 27, 19, 7)
 
 # Art that has been hand-tuned in img/systemUI since it was generated.  Those
@@ -268,6 +268,42 @@ def build_rod_aether():
     return Image.fromarray(out.astype("uint8"), "RGBA")
 
 
+def build_hs_cool():
+    """Cool heatsink: the stock capsule dropped to dim copper.  This is the
+    resting state; the bright layer below is the saturated/hot one."""
+    import numpy as np
+
+    base = Image.open(os.path.join(OUT, "lily_aux_reactor2_base.png")).convert("RGBA")
+    x, y, w, h = HS_CAPSULE
+    a = np.array(base.crop((x, y, x + w, y + h))).astype(float)
+    lum = (0.3 * a[:, :, 0] + 0.6 * a[:, :, 1] + 0.1 * a[:, :, 2]) / 255.0
+    out = a.copy()
+    # dim copper ramp: dark brown -> warm copper, nothing bright
+    out[:, :, 0] = np.clip(24 + 120 * lum, 0, 255)
+    out[:, :, 1] = np.clip(15 + 70 * lum, 0, 255)
+    out[:, :, 2] = np.clip(10 + 34 * lum, 0, 255)
+    out[:, :, 3] = a[:, :, 3]
+    return Image.fromarray(out.astype("uint8"), "RGBA")
+
+
+def build_hs_key(which, palette):
+    """The two round heatsink keys as engine-button art: one grey, white and
+    blue copy each, so bActive/bHover pick the state like every other button."""
+    import numpy as np
+
+    src = Image.open(os.path.join(PARTS, "panel_full.png")).convert("RGBA")
+    lx, ly, lw, lh = HS_DISCONNECT if which == "disconnect" else HS_CONNECT
+    key = np.array(src.crop((lx - PAD, ly - PAD, lx - PAD + lw, ly - PAD + lh))).astype(float)
+    lum = (0.3 * key[:, :, 0] + 0.6 * key[:, :, 1] + 0.1 * key[:, :, 2]) / 255.0
+    col = {"dim": (0xa0, 0xa2, 0xab), "lit": (0xff, 0xff, 0xff),
+           "hot": (0x3a, 0x7f, 0xff)}[palette]
+    out = key.copy()
+    for i in range(3):
+        out[:, :, i] = np.clip(col[i] * lum * 1.05, 0, 255)
+    out[:, :, 3] = key[:, :, 3]
+    return Image.fromarray(out.astype("uint8"), "RGBA")
+
+
 def build_hs_bright():
     """Hot version of the heatsink capsule: the panel art carries the cold strip,
     this layer is stencilled over it from the left as saturation builds."""
@@ -361,7 +397,12 @@ def main():
               (NEEDLE_RIGHT_X, NEEDLE_AT[1]))
 
     emit("lily_aux_reactor2_fission_hazard", build_fission_hazard(), FISSION_FACE[:2])
+    emit("lily_aux_reactor2_hs_cool", build_hs_cool(), HS_CAPSULE[:2])
     emit("lily_aux_reactor2_hs_bright", build_hs_bright(), HS_CAPSULE[:2])
+    for which, rect in (("connect", HS_CONNECT), ("disconnect", HS_DISCONNECT)):
+        for pal in PALETTES:
+            emit("lily_aux_reactor2_hs_btn_%s_%s" % (which, PAL_SUFFIX[pal]),
+                 build_hs_key(which, pal), (rect[0], rect[1]), sprite=True)
     emit("lily_aux_reactor2_crt_on", part("screen_light"), CRT[:2])
     emit("lily_aux_reactor2_crt_off", part("screen_dark"), CRT[:2])
     emit("lily_aux_reactor2_crt_hazard", build_crt_hazard(), CRT[:2])
