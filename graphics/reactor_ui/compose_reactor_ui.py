@@ -62,6 +62,7 @@ ROD_CH = (32, 64, 3, 51)      # rod channel inside GAUGE (3px wide, 51 tall)
 NEEDLE_AT = (23, 112)         # 8x3 markers beside the channel
 NEEDLE_PIVOT = (33, 57)       # fission needle pivot: core-dial centre (hand-tuned)
 NEEDLE_RIGHT_X = 36
+FISSION_FACE = (22, 46, 23, 15)  # core-dial screen behind the fission needle
 CRT = (24, 120, 19, 12)
 CRT_TRACE = (26, 122, 15, 8)  # live area inside the CRT screen
 BTN_FACE_X = 46               # 12px face; the sprite is 14 wide from x-1
@@ -85,6 +86,8 @@ ROD_EMPTY = (0x0d, 0x0d, 0x0d, 255)
 ALARM_BG = (0xea, 0x88, 0x72)
 ALARM_DIM = (0xa9, 0x4a, 0x34)
 ALARM_BASE = (0xd5, 0x48, 0x3c)
+ALARM_HOT = (0xff, 0xc9, 0xa8)
+DARK = (0x5a, 0x1e, 0x14)
 
 ZONES = ["stall", "heating", "nominal", "warning", "danger", "meltdown"]
 STATUSES = ["offline", "stall", "nominal", "heating", "warning", "danger", "goodbye"]
@@ -202,6 +205,31 @@ def build_drawn_button(icon, palette):
     return Image.fromarray(out, "RGBA")
 
 
+def build_fission_hazard():
+    """Orange version of the core-dial screen.  The old UI swapped a
+    fission_hazard sprite in there whenever heat or fission passed the safe
+    limit; the shape is taken from the frame art itself so it cannot drift."""
+    base = Image.open(os.path.join(OUT, "lily_aux_reactor2_base.png")).convert("RGBA")
+    x, y, w, h = FISSION_FACE
+    art = base.crop((x, y, x + w, y + h))
+    px = art.load()
+    for yy in range(h):
+        for xx in range(w):
+            r, g, b, a = px[xx, yy]
+            if not a:
+                continue
+            lum = (0.3 * r + 0.6 * g + 0.1 * b) / 255.0
+            if lum < 0.5:                       # shadow -> dark brick
+                k = lum / 0.5
+                c = tuple(int(DARK[i] + (ALARM_BASE[i] - DARK[i]) * k) for i in range(3))
+            else:                               # body -> salmon, tips -> peach
+                k = (lum - 0.5) / 0.5
+                c = tuple(int(ALARM_BASE[i] + (ALARM_HOT[i] - ALARM_BASE[i]) * k)
+                          for i in range(3))
+            px[xx, yy] = c + (a,)
+    return art
+
+
 def build_crt_hazard():
     """Orange alarm screen in the CRT bezel (old UI had one; the sheet does not)."""
     art = part("screen_light").copy()
@@ -276,6 +304,7 @@ def main():
     emit("lily_aux_reactor2_needle_red", part("needle_red"),
               (NEEDLE_RIGHT_X, NEEDLE_AT[1]))
 
+    emit("lily_aux_reactor2_fission_hazard", build_fission_hazard(), FISSION_FACE[:2])
     emit("lily_aux_reactor2_crt_on", part("screen_light"), CRT[:2])
     emit("lily_aux_reactor2_crt_off", part("screen_dark"), CRT[:2])
     emit("lily_aux_reactor2_crt_hazard", build_crt_hazard(), CRT[:2])
@@ -316,6 +345,7 @@ def main():
         "needles": {"left": list(NEEDLE_AT), "right": [NEEDLE_RIGHT_X, NEEDLE_AT[1]],
                     "size": [8, 3]},
         "needle_pivot": list(NEEDLE_PIVOT),
+        "fission_face": list(FISSION_FACE),
         "crt": list(CRT),
         "crt_trace": list(CRT_TRACE),
         "buttons": [{"slot": s, "x": BTN_FACE_X, "y": BTN_Y[i], "h": BTN_H[i],

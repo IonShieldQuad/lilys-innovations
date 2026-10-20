@@ -194,7 +194,10 @@ def render(state):
             d.line([(tx + i - 1, top), (tx + i - 1, top + h - 1)], fill=col)
             prev = y
 
-    if not state["broken"]:
+    if state.get("fission_danger"):
+        body.alpha_composite(layer("fission_hazard"), (0, dy))
+
+    if True:
         px, py = M["needle_pivot"]
         ang = math.radians(state["fission_angle"])
         dx, dyy = math.cos(ang), math.sin(ang)
@@ -231,13 +234,15 @@ STATES = {
                     buttons=buttons(True, [True, True, False, False], "vent")),
     "warning": dict(zone="danger", heat_frac=0.9, status="warning", water=0.34,
                     power=0.8, power_pot=0.95, rod=0.78, rod_tgt=0.62, bad=0.62,
-                    hazard=True, broken=False, heatsink=True, fission_angle=245,
+                    hazard=True, fission_danger=True, broken=False, heatsink=True,
+                    fission_angle=245,
                     buttons=buttons(True, [True, True, True, False], "vent")),
     "danger": dict(zone="meltdown", heat_frac=1.0, status="danger", water=0.18,
                      power=0.9, power_pot=1.0, rod=0.9, rod_tgt=0.5, bad=0.86,
-                     hazard=True, broken=False, heatsink=True, fission_angle=262,
+                     hazard=True, fission_danger=True, broken=False, heatsink=True,
+                     fission_angle=262,
                      buttons=buttons(False, [True, False, False, False], "nuke")),
-    "offline": dict(zone="stall", heat_frac=0.02, status="offline", water=0.1,
+    "offline": dict(zone="stall", heat_frac=0.12, status="offline", water=0.1,
                     power=0.0, power_pot=0.0, rod=0.0, rod_tgt=0.0, bad=0.0,
                     broken=True, heatsink=True, fission_angle=90,
                     buttons={SLOTS[0]: ("auto", "n", False), SLOTS[1]: ("scram", "n", False),

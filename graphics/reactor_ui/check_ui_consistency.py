@@ -94,7 +94,7 @@ def main():
               + ["waterbar_off", "waterbar_on", "powerbar_off", "powerbar_on",
                  "rod_gauge", "rod_track", "rod",
                  "needle_blue", "needle_red",
-                 "crt_on", "crt_off", "crt_hazard"])
+                 "crt_on", "crt_off", "crt_hazard", "fission_hazard"])
     for base in single:
         expected.add("lily_aux_reactor2_%s.png" % base)
     for icon in btn_keys:
@@ -144,6 +144,7 @@ def main():
     eq("ROD_CH_X ROD_CH_Y ROD_CH_W ROD_CH_H", man["rod_channel"], "rod channel")
     eq("CRT_X CRT_Y CRT_W CRT_H", man["crt_trace"], "crt trace area")
     eq("ARC_X ARC_Y", [man["arc"]["x"], man["arc"]["y"]], "arc origin")
+    check("fission_face" in man and man["fission_face"][2] > 0, "fission dial face rect")
     eq("NEEDLE_X NEEDLE_Y", man["needle_pivot"], "fission needle pivot")
     eq("BTN_X", [man["buttons"][0]["x"]], "button face x")
     check(list(U.fields["BTN_Y"]) == [float(b["y"]) for b in man["buttons"]], "button rows")

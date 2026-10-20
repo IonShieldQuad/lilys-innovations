@@ -108,8 +108,8 @@ local K_BASE                 = 0.40
 local K_ROD                  = 1.20
 local ROD_SPEED_COEFF        = 0.005
 
-local ROD_GAINS_AUTO = { kp = 1.0, ki = 0.2, kd = 0.1, maxUp = 15, maxDown = 25 }
-local ROD_GAINS_MANUAL = { kp = 3.0, ki = 1.0, kd = 0.5, maxUp = 40, maxDown = 80 }
+local ROD_GAINS_AUTO = { kp = 1.0, ki = 0.2, kd = 0.1, maxUp = 3.75, maxDown = 6.25 }
+local ROD_GAINS_MANUAL = { kp = 3.0, ki = 1.0, kd = 0.5, maxUp = 10, maxDown = 20 }
 
 local FISSION_GAINS_AUTO = { kp = 0.1 }
 local CRIT_GAINS_AUTO = { kp = 0.2, kd = 0.5 }
@@ -134,7 +134,7 @@ local HEAT_AUTO_SETPOINT = (NOMINAL_LIMIT + NOMINAL_TEMP) / 2
 -- SCRAM: rods drive in far faster than the PID ever would, but it is still a
 -- travel.  Once the rod bottoms out the state is held for SCRAM_HOLD seconds so
 -- the reactor cannot simply be restarted on the same frame.
-local SCRAM_ROD_SPEED = 250      -- rod %/s, vs 80 for a manual pull
+local SCRAM_ROD_SPEED = 62.5     -- rod %/s, vs 20 for a manual pull
 local SCRAM_HOLD      = 5.0      -- seconds at rod 0 before scram clears
 
 -- Core stability
@@ -295,9 +295,9 @@ local rcvIndicator = {}
 local ARC_ZONES = {
     { tMax = 100,  f0 = 0.00, f1 = 0.20 },
     { tMax = 200,  f0 = 0.20, f1 = 0.40 },
-    { tMax = 400,  f0 = 0.40, f1 = 0.68 },
-    { tMax = 700,  f0 = 0.68, f1 = 0.86 },
-    { tMax = 1400, f0 = 0.86, f1 = 1.00 },
+    { tMax = 400,  f0 = 0.40, f1 = 0.60 },
+    { tMax = 700,  f0 = 0.60, f1 = 0.80 },
+    { tMax = 1400, f0 = 0.8, f1 = 1.00 },
 }
 
 -- Baked arc-clipping geometry: see graphics/reactor_ui/gen_arc_geometry.py.
@@ -348,6 +348,7 @@ local function load_prim_set()
     t.rodFill = uiPrim("systemUI/lily_aux_reactor2_rod.png")
     t.needleBlue = uiPrim("systemUI/lily_aux_reactor2_needle_blue.png")
     t.needleRed = uiPrim("systemUI/lily_aux_reactor2_needle_red.png")
+    t.fissionHazard = uiPrim("systemUI/lily_aux_reactor2_fission_hazard.png")
     t.crtOn = uiPrim("systemUI/lily_aux_reactor2_crt_on.png")
     t.crtOff = uiPrim("systemUI/lily_aux_reactor2_crt_off.png")
     t.crtHazard = uiPrim("systemUI/lily_aux_reactor2_crt_hazard.png")
@@ -742,7 +743,7 @@ end
 
 local function construct_reactor_box(systemBox)
     if not is_reactor_box(systemBox) then return end
-    systemBox.extend.xOffset = U.CANVAS_W + 8
+    systemBox.extend.xOffset = U.CANVAS_W + 18
 
     make_button(systemBox, "btnAuto_n", "auto", "n", 1)
     make_button(systemBox, "btnAuto_t", "auto", "t", 1)
@@ -849,7 +850,13 @@ local function draw_oscillograph(shipManager, state, broken, hazard)
     ---@diagnostic disable-next-line: param-type-mismatch
     Graphics.CSurface.GL_DrawRect(U.REACTOR_X + U.CRT_X, U.REACTOR_Y + mid,
         U.CRT_W, 1, Graphics.GL_Color(0.18, 0.26, 0.30, 1))
-    if broken then return end
+    if broken then
+        -- dead core: flatline, so the scope still reads as an instrument
+        ---@diagnostic disable-next-line: param-type-mismatch
+        Graphics.CSurface.GL_DrawRect(U.REACTOR_X + U.CRT_X, U.REACTOR_Y + mid,
+            U.CRT_W, 1, Graphics.GL_Color(0.75, 0.18, 0.14, 1))
+        return
+    end
 
     local stab = clamp((state.stability or STABILITY_MAX) / STABILITY_MAX, 0, 1)
     local bad = 1 - stab
@@ -976,7 +983,9 @@ local function render_reactor_box(systemBox)
     -- 3. heat arc, swept to the current heat
     local arcZone = string.lower(zone.name)
     if arcZone == "off" or not P.arc[arcZone] then arcZone = "stall" end
-    local arcFrac = broken and 0 or heatArcFraction(heat)
+    -- the gauge keeps reading after the reactor dies: the core still holds
+    -- heat, and a dead panel with no needle at all is unreadable
+    local arcFrac = heatArcFraction(heat)
     if arcFrac > 0 then
         ---@diagnostic disable-next-line: param-type-mismatch
         Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_SET, 1, 1)
@@ -1085,16 +1094,23 @@ local function render_reactor_box(systemBox)
     end
     draw_oscillograph(shipManager, state, broken, hazard)
 
-    -- 9. fission needle, pivoting on the core dial
-    if not broken then
-        local fissionRatio = clamp(
-            math.log(fission / MIN_FISSION, 10) / math.log(MAX_FISSION / MIN_FISSION, 10), 0, 1)
-        Graphics.CSurface.GL_PushMatrix()
-        Graphics.CSurface.GL_Translate(U.REACTOR_X + U.NEEDLE_X, U.REACTOR_Y + U.NEEDLE_Y, 0)
-        Graphics.CSurface.GL_Rotate(90 + fissionRatio * 180, 0, 0, 1)
-        Graphics.CSurface.GL_DrawRect(-1, 0, 2, 9, Graphics.GL_Color(0, 0, 0, 1))
-        Graphics.CSurface.GL_PopMatrix()
+    -- 9. fission dial: the screen goes orange once heat or fission is past the
+    -- safe limit (same rule the previous UI used), then the needle on top
+    local fissionDanger = fission >= FISSION_DANGER
+        or (heat >= WARNING_LIMIT and fission > 10 * MIN_FISSION)
+    if fissionDanger then
+        Graphics.CSurface.GL_RenderPrimitive(P.fissionHazard)
     end
+    local fissionRatio = 0
+    if fission and fission > 0 then
+        fissionRatio = clamp(
+            math.log(fission / MIN_FISSION, 10) / math.log(MAX_FISSION / MIN_FISSION, 10), 0, 1)
+    end
+    Graphics.CSurface.GL_PushMatrix()
+    Graphics.CSurface.GL_Translate(U.REACTOR_X + U.NEEDLE_X, U.REACTOR_Y + U.NEEDLE_Y, 0)
+    Graphics.CSurface.GL_Rotate(90 + fissionRatio * 180, 0, 0, 1)
+    Graphics.CSurface.GL_DrawRect(-1, 0, 2, 9, Graphics.GL_Color(0, 0, 0, 1))
+    Graphics.CSurface.GL_PopMatrix()
 
     -- 10. buttons: the engine draws off/on/select2 from bActive/bHover, so each
     -- one is just told whether it is usable and then rendered

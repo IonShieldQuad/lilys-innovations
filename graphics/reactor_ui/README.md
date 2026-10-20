@@ -107,7 +107,8 @@ hover-frame code anywhere.
 | heatsink indicator | connect/disconnect keys in the heatsink row (full panel only) |
 | auto + 4 cables | `A` + `1`–`4`, available through the engine's Button |
 | new | ability key: locked / rad / nuke / water / vent |
-| new | CRT oscillograph + orange alarm screen on danger |
+| fission gauge face | the dial screen turns orange once heat >= 700 or fission >= the safe limit (same rule the old UI used) |
+| new | CRT oscillograph + orange screen on danger |
 
 ## State ladder
 
@@ -123,11 +124,24 @@ The label follows the heat zone; fission and stability can push it up a step.
 | DANGER | red zone (700-1400), stability <= 25, or fission > 50000 |
 | GOODBYE | meltdown zone (>=1400) — past the point of recovery |
 
+## Indicators after the core dies
+
+A dead reactor still holds heat, so the panel does not go blank: the heat arc
+keeps reading, the fission needle stays on its dial and the scope draws a
+flatline. Only the buttons go inert.
+
+## Fission alarm screen
+
+The core dial swaps to an orange face when `fission >= FISSION_DANGER` (5000) or
+`heat >= WARNING_LIMIT` (700) with any meaningful fission — the exact rule from
+the previous implementation. The face is derived from the frame art itself
+(`FISSION_FACE`), so it cannot drift out of alignment if the panel is retouched.
+
 ## SCRAM
 
 The X key no longer snaps the rod to zero. It clears auto, sets the rod target to
-0 and drives the rod in at `SCRAM_ROD_SPEED = 250` %/s — far faster than the
-80 %/s a manual pull can do, but still a visible travel. Once the rod bottoms out
+0 and drives the rod in at `SCRAM_ROD_SPEED = 62.5` %/s — far faster than the
+20 %/s a manual pull can do, but still a visible travel. Once the rod bottoms out
 the state is held for `SCRAM_HOLD = 5` s and then released, so the reactor can be
 started again afterwards. Auto and cable selection are disabled while it runs.
 
@@ -141,6 +155,11 @@ lightness). At full stability it is a calm green wave; by the danger threshold i
 is a spiky red scrawl. `oscPhase` advances in `ON_TICK`, so it animates even when
 the player is not touching anything. On DANGER and GOODBYE the screen behind it
 switches to the orange alarm fill.
+
+## Rod speed
+
+`ROD_GAINS_AUTO.maxUp/maxDown = 3.75/6.25` %/s and
+`ROD_GAINS_MANUAL.maxUp/maxDown = 10/20` %/s — the whole set was scaled by 1/4.
 
 ## Known limits / re-tunables
 
