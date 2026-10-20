@@ -232,7 +232,7 @@ STATES = {
     "warning": dict(zone="danger", heat_frac=0.9, status="warning", water=0.34,
                     power=0.8, power_pot=0.95, rod=0.78, rod_tgt=0.62, bad=0.62,
                     hazard=True, broken=False, heatsink=True, fission_angle=245,
-                    buttons=buttons(True, [True, True, True, False], "surge")),
+                    buttons=buttons(True, [True, True, True, False], "vent")),
     "danger": dict(zone="meltdown", heat_frac=1.0, status="danger", water=0.18,
                      power=0.9, power_pot=1.0, rod=0.9, rod_tgt=0.5, bad=0.86,
                      hazard=True, broken=False, heatsink=True, fission_angle=262,
