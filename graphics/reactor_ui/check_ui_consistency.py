@@ -81,9 +81,8 @@ def main():
     check(status_keys == ["offline", "stall", "nominal", "heating",
                           "warning", "danger", "goodbye"],
           "seven labels in severity order: %s" % ", ".join(status_keys))
-    for k in status_keys:
-        check(os.path.exists(os.path.join(HERE, "parts", "status_" + k + ".png")),
-              "sliced label '%s' exists" % k)
+    # the baked labels in img/systemUI are the source of truth now; the slicer
+    # and its parts/ directory are gone, so there is nothing to check on disk
 
     print("2. every texture the Lua asks for exists, and nothing else")
     expected = {"lily_aux_reactor2_base.png", "lily_aux_reactor2_base_c.png"}

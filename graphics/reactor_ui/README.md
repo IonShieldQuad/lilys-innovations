@@ -4,31 +4,31 @@ Turns `graphics/reactorstuff.png` (the 290x290 concept sheet) into the panel the
 game draws. Nothing is hand-placed at runtime: every layer is baked onto one
 canvas and the Lua draws the whole stack at a single anchor.
 
-## Pipeline
+## Where the art comes from
 
-```
-graphics/reactorstuff.png
-  ├─ slice_reactorstuff.py   -> parts/*.png            (measured slices)
-  ├─ gen_arc_geometry.py     -> arc_geometry.lua.txt   (baked clip geometry)
-  ├─ compose_reactor_ui.py   -> img/systemUI/lily_aux_reactor2_*.png + ui_manifest.json
-  ├─ preview_render.py       -> preview/state_*.png, preview/contact_sheet.png
-  ├─ make_design_sheet.py    -> preview/design_sheet.png
-  ├─ test_arc_fill.lua       -> checks the arc stencil against the sprite
-  └─ check_ui_consistency.py -> Lua table vs manifest vs files on disk
-```
+The panel was cut out of `graphics/reactorstuff.png` once, by a throwing-away
+slicer/composer pair that also baked the offsets into full-canvas layers. That
+job is finished: **the PNGs in `img/systemUI` are the source now**, and they are
+maintained by hand. The generator, the preview renderer and the one-shot Lua
+rewrite scripts are gone, so nothing in the repo can regenerate over them.
 
-Run in that order. `legacy/` holds the control rod, its two markers and the
-orange alarm screen, carried over from the previous UI because the sheet does not
-redraw them. `apply_lua_rev3.py` / `apply_lua_rev4.py` are the one-shot rewrite
-scripts that produced the current render and button code; they are kept for
-reference, not for re-running.
+What is left here is what is still useful after the fact:
 
-**Hand-tuned art.** Files in `img/systemUI` get adjusted by hand. A normal run
-never overwrites them: `emit()` rebuilds the art in memory and compares it with
-what is on disk, and if the two differ the file is the newer art and is kept
-(reported as `kept (edited on disk)`). That covers every texture, not just the
-ones somebody remembered to list. `HAND_TUNED` names are kept even then; only
-`--force` regenerates them, and `-v` shows what was kept and why.
+* `README.md` — this document: layout, offsets, and the rules the art has to fit.
+* `ui_manifest.json` — the measured rects (arc origin, gaps, needle pivot,
+  fission face, heatsink capsule) that the Lua and the checker both read.
+* `check_ui_consistency.py` — Lua vs manifest vs files on disk. Cheap to run,
+  catches drift after a hand edit (missing texture, orphan texture, tooltip key
+  with no string, local count over the ceiling).
+* `arc_geometry.lua.txt` — a frozen copy of the baked `ARC_SEGS` clip table, kept
+  only so the checker can notice if the table in the Lua drifts from it.
+* `test_arc_fill.lua` — rasterises `stencil_arc()` and scores it against the
+  sprite, for when the arc code is touched.
+* `legacy/` — the control rod, its two markers and the orange alarm screen
+  carried over from the previous UI, because the sheet does not redraw them.
+
+Editing art by hand is fine and expected; keep the canvas at 67x155 with the
+art already offset, and nothing in the Lua has to move.
 
 ## Canvas convention
 
@@ -143,7 +143,8 @@ coming from `data/text_tooltips.xml.append`.
 * Everything else is a canvas-space rect in `TIP_RECTS` — status, fission dial,
   heat arc, coolant, power, rod and stability — checked against the last mouse
   position recorded by the mouse-move hook. A hovered button always wins.
-* The heatsink keys are rect-tested too, so they report connected / cut / needs-augment.
+* The heatsink keys are `Hyperspace.Button` objects (11x8) and report through
+  their own `bHover`, like the rest.
 * Only the header rect moves with the compact frame.
 
 `check_ui_consistency.py` fails if the Lua asks for a tooltip key that is not in
@@ -245,14 +246,13 @@ One key, one installed ability, per-ability cooldowns (`AB_COOLDOWN`).
 * **Arc fill resolution.** The clip is baked as column-runs; against the ideal
   angular mask it scores IoU 0.90–0.998, worst at the very start (a handful of
   pixels below heat 100).
-* **No in-game way to install or swap an ability yet.** `setAbility()` is the API
-  and it now requires the Reactor Abilities upgrade, but the storage-menu swap
-  UI (the infusion-bay-style picker) is not wired up, so the key stays locked in
-  normal play. Both new augments exist as blueprints; acquiring them from the
-  upgrade menu is part of that same work.
+* **Ability install/swap** runs off a player variable
+  (`lily_aux_reactor_ability_select`) set by the picker in the storage menu, read
+  every frame by `get_installed_ability()`; there is no `setAbility()` call in
+  the loop. Without the Reactor Abilities augment the key stays locked.
 * **Heatsink connect** keeps the existing rule (needs the augment, needs heat at
   or above nominal); the keys only cut or restore the loop.
-* **The main chunk is at 154 top-level locals** (Lua's cap is 200, and going over
-  makes the engine silently drop the whole file). The layout numbers live in one
-  `local U = { ... }` table for that reason; `check_ui_consistency.py` fails if
-  the count climbs past 195.
+* **The main chunk is at the top-level local ceiling** (Lua caps at 200 and
+  going over makes the engine drop the whole file without saying so). The layout
+  numbers live in one `local U = { ... }` table, and anything new goes into a
+  table rather than a fresh `local`; `check_ui_consistency.py` fails past 195.
