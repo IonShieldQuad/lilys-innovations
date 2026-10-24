@@ -23,10 +23,12 @@ redraw them. `apply_lua_rev3.py` / `apply_lua_rev4.py` are the one-shot rewrite
 scripts that produced the current render and button code; they are kept for
 reference, not for re-running.
 
-**Hand-tuned art.** Parts of `img/systemUI` were adjusted by hand after they were
-generated (frame art, arc palettes, rod gauge, alarm screen). Those files are the
-source now: `HAND_TUNED` in the composer makes a normal run leave them alone, and
-only `--force` regenerates them.
+**Hand-tuned art.** Files in `img/systemUI` get adjusted by hand. A normal run
+never overwrites them: `emit()` rebuilds the art in memory and compares it with
+what is on disk, and if the two differ the file is the newer art and is kept
+(reported as `kept (edited on disk)`). That covers every texture, not just the
+ones somebody remembered to list. `HAND_TUNED` names are kept even then; only
+`--force` regenerates them, and `-v` shows what was kept and why.
 
 ## Canvas convention
 

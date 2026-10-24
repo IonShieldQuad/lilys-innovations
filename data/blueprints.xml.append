@@ -357,7 +357,7 @@ When the enemy is cloaked, the bonus accuracy provided by the system is doubled,
 </augBlueprint>
 <augBlueprint name="EX_LILY_REACTOR_AETHER">
     <title>Aether Control Rod [X]</title>
-    <desc>Fits the reactor with an aether-forged control rod. Reactivity terms are inverted: withdrawing the rod damps the core instead of driving it, coolant voiding and low temperature no longer push it hotter, and rod movement cannot spike criticality. Requires aether tech.
+    <desc>Fits the reactor with an aether-forged control rod. The core regulates itself by temperature: heat dulls the reaction and cold sharpens it, so a rod setting settles at a temperature instead of at a rate, and a hot core will quieten itself rather than run away. A cold core is the sharp end, and a fast rod pull still spikes it - but a fast rod insertion now shuts the core down instead of spiking it, and the core cannot be driven past a dull roar no matter how far the rod is pulled. Requires aether tech.
 
         [X] - As an external system upgrade, this augment will provide its normal effect but take up an augment slot. Can be converted for free to the internal version under the internal upgrade menu, in the On-board Tech category.</desc>
     <cost>60</cost>

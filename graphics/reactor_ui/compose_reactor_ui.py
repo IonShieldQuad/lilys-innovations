@@ -356,10 +356,23 @@ def main():
             img = Image.new("RGBA", CANVAS, (0, 0, 0, 0))
             paste_canvas(img, art, (at[0], at[1] + dy))
         short = name.replace("lily_aux_reactor2_", "")
-        if not force and any(short.startswith(t) for t in HAND_TUNED)                 and os.path.exists(os.path.join(OUT, name + ".png")):
-            written.append((name, "kept (hand-tuned)", art.size))
-            return
-        img.save(os.path.join(OUT, name + ".png"))
+        path = os.path.join(OUT, name + ".png")
+        if not force and os.path.exists(path):
+            # Nothing here is ever allowed to silently undo a hand edit: if the
+            # file on disk is not byte-identical to what this run would produce,
+            # it is the newer art and it stays.  --force overrides, except for
+            # the names in HAND_TUNED which are always the source of truth.
+            keep = any(short.startswith(t) for t in HAND_TUNED)
+            if not keep:
+                try:
+                    cur = Image.open(path).convert("RGBA")
+                    keep = cur.size != img.size or cur.tobytes() != img.tobytes()
+                except Exception:
+                    keep = True
+            if keep:
+                written.append((name, "kept (edited on disk)", art.size))
+                return
+        img.save(path)
         written.append((name, (at[0], at[1] + dy) if not sprite else "sprite", art.size))
 
     def emit_both(name, art, at):

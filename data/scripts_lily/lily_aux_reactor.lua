@@ -108,33 +108,10 @@ local K_BASE                 = 0.40
 local K_ROD                  = 1.20
 local ROD_SPEED_COEFF        = 0.005
 
---- The reactivity sum, in one place.  The physics loop, the broken-core decay,
---- the auto controller and the tooltip all read it from here, so an inversion
---- like the aether rod cannot drift between them.
---- Returns voidBonus, heatBonus, rodTerm, speedTerm.
-local function crit_terms(state, aether)
-    local water = state.water or 0
-    local heat = state.heat or 0
-    local rod = (state.controlRod or 0) / 100
-    local speed = state.rodSpeed or 0
-    local voidBonus, heatBonus, rodTerm, speedTerm
-    if aether then
-        -- aether rod: void and heat scale the other way round, and rod speed
-        -- adds reactivity instead of subtracting it.  The position term keeps
-        -- its sign - a retracted rod is still the hot end, otherwise the core
-        -- could never be started at all.
-        voidBonus = (water / MAX_WATER) * WATER_FISSION_COEFF
-        heatBonus = math.max(-0.9, (WARNING_LIMIT - heat) / NOMINAL_LIMIT) * HEAT_FISSION_COEFF
-        rodTerm = K_ROD * rod * (1 + voidBonus + heatBonus)
-        speedTerm = speed * ROD_SPEED_COEFF
-    else
-        voidBonus = (1 - water / MAX_WATER) * WATER_FISSION_COEFF
-        heatBonus = math.max(0, heat - STALL_TEMP) / NOMINAL_LIMIT * HEAT_FISSION_COEFF
-        rodTerm = K_ROD * rod * (1 + voidBonus + heatBonus)
-        speedTerm = speed * -ROD_SPEED_COEFF
-    end
-    return voidBonus, heatBonus, rodTerm, speedTerm
-end
+--- crit_terms() - the reactivity sum in one place - lives further down, just
+--- above uiPrim(): the main chunk sits at the 200-local ceiling, so it cannot be
+--- declared here among the constants.  Its aether tuning table (local AE) is
+--- defined beside it for the same reason.
 
 local ROD_GAINS_AUTO = { kp = 1.0, ki = 0.2, kd = 0.1, maxUp = 3.75, maxDown = 6.25 }
 local ROD_GAINS_MANUAL = { kp = 3.0, ki = 1.0, kd = 0.5, maxUp = 10, maxDown = 20 }
@@ -233,9 +210,9 @@ local OVERHEAT_FIRE_RATE    = 10.0
 local BROKEN_COOLING_RATE  = 3.0
 local EXPLOSION_THRESHOLD   = 200
 
-local HS_COOLING_RATE   = 1.5
-local HS_SATURATION     = 20
-local HS_DRAIN_RATE     = 0.5
+local HS_COOLING_RATE   = 5
+local HS_SATURATION     = 100
+local HS_DRAIN_RATE     = 3
 
 local AUG_COOLRUNNING    = "UPG_LILY_REACTOR_COOLRUNNING"
 local AUG_EX_COOLRUNNING = "EX_LILY_REACTOR_COOLRUNNING"
@@ -374,6 +351,68 @@ local ARC_SEGS = {
     44,6,21,0.806,1.005, 45,7,21,0.826,1.012, 46,8,20,0.845,1.003, 47,9,19,0.865,0.994,
     48,10,18,0.885,0.986,
 }
+
+--- Aether rod reactivity map.  This is a self-regulating core: its temperature
+--- coefficient is NEGATIVE and steep, so a given rod setting settles at a
+--- TEMPERATURE rather than at a fission rate.
+---   heatBonus = tempTerm - AE.HEAT_RATE * dT/dt   (both clamped)
+--- HEAT_FLIP is the kelvin where the temperature term crosses zero, so raising
+--- it moves the whole self-regulation band hotter; HEAT_SLOPE is how much
+--- reactivity a kelvin is worth, i.e. how hard the core fights an excursion and
+--- how far the rod has to travel between cold and hot.
+--- HEAT_RATE is the damper.  Fission integrates criticality and heat integrates
+--- fission, so a temperature coefficient alone gives a pure double integrator:
+--- with a rod parked by hand the core rings between ~380 and ~930 K for as long
+--- as the organic heat noise keeps exciting it, and the swings take it into the
+--- fire band.  Reactivity that answers the temperature *ramp* adds the missing
+--- first-derivative term and any load transient settles instead of ringing.
+--- tools/test_aether_loop.lua sweeps all of it.
+--- One table, not seven locals: the main chunk is at the 200-local ceiling.
+local AE = {
+    HEAT_FLIP     = 100,   -- K, where the temperature term is zero
+    HEAT_SLOPE    = 0.002, -- reactivity per K (negative: hotter = less reactive)
+    HEAT_COLD     = 0.60,  -- cap on the positive/cold side (a cold core is prompt)
+    HEAT_HOT      = 1.00,  -- cap on the negative/hot side (how far it can damp)
+    HEAT_RATE     = 0.05,  -- reactivity per K/s of ramp (the damper)
+    HEAT_RATE_MAX = 5.0,   -- cap on the ramp input, K/s: with HEAT_RATE it
+                           -- bounds the damper at 0.25 reactivity, the same
+                           -- authority the auto controller's crit clamp has
+    VOID_COEFF    = 0.40,  -- reactivity per full water tank (wet = more reactive)
+}
+
+local function crit_terms(state, aether)
+    local water = state.water or 0
+    local heat = state.heat or 0
+    local rod = (state.controlRod or 0) / 100
+    local speed = state.rodSpeed or 0
+    local voidBonus, heatBonus, rodTerm, speedTerm
+    if aether then
+        -- aether rod: void and heat scale the other way round, and rod speed
+        -- adds reactivity instead of subtracting it.  The position term keeps
+        -- its sign - a retracted rod is still the hot end, otherwise the core
+        -- could never be started at all.
+        voidBonus = (water / MAX_WATER) * AE.VOID_COEFF
+        -- written out rather than via clamp(): clamp() is declared below this
+        -- function, and a local is only visible below its own line
+        local tempTerm = math.max(-AE.HEAT_HOT,
+                         math.min(AE.HEAT_COLD, (AE.HEAT_FLIP - heat) * AE.HEAT_SLOPE))
+        local rate = state.heatRate or 0
+        if rate > AE.HEAT_RATE_MAX then rate = AE.HEAT_RATE_MAX
+        elseif rate < -AE.HEAT_RATE_MAX then rate = -AE.HEAT_RATE_MAX end
+        -- rising core = less reactive, falling core = more reactive: the damper
+        -- must take away on the way up and give back on the way down, so this is
+        -- a subtraction and the coefficient is positive
+        heatBonus = tempTerm - rate * AE.HEAT_RATE
+        rodTerm = K_ROD * rod * (1 + voidBonus + heatBonus)
+        speedTerm = speed * ROD_SPEED_COEFF
+    else
+        voidBonus = (1 - water / MAX_WATER) * WATER_FISSION_COEFF
+        heatBonus = math.max(0, heat - STALL_TEMP) / NOMINAL_LIMIT * HEAT_FISSION_COEFF
+        rodTerm = K_ROD * rod * (1 + voidBonus + heatBonus)
+        speedTerm = speed * -ROD_SPEED_COEFF
+    end
+    return voidBonus, heatBonus, rodTerm, speedTerm
+end
 
 local function uiPrim(path, tint)
     return Hyperspace.Resources:CreateImagePrimitiveString(
@@ -567,7 +606,7 @@ local function isHeatsinkActive(heat, shipManager)
     -- the player can cut the loop from the panel; nil counts as connected so
     -- existing saves keep behaving the same
     if _state(shipManager).heatsinkConnected == false then return false end
-    return heat >= NOMINAL_LIMIT
+    return heat >= STALL_TEMP
 end
 
 local function getTotalCooling(shipManager, heat)
@@ -576,7 +615,7 @@ local function getTotalCooling(shipManager, heat)
     if isHeatsinkActive(heat, shipManager) then
         -- a hotter sink conducts less: effectiveness falls off as it saturates
         local sat = _state(shipManager).hsSaturation or 0
-        cooling = cooling + HS_COOLING_RATE * (1 - sat / HS_SATURATION)
+        cooling = cooling + HS_COOLING_RATE * ((heat - STALL_TEMP) / STALL_TEMP) * (1 - sat / HS_SATURATION)
     end
     return cooling
 end
@@ -588,7 +627,7 @@ local function updateHeatsink(shipManager, heat, dt)
     end
     local sat = _state(shipManager).hsSaturation or 0
     if isHeatsinkActive(heat, shipManager) then
-        sat = clamp(sat + dt * (1 - sat / HS_SATURATION), 0, HS_SATURATION)
+        sat = clamp(sat + dt * (1 - sat / HS_SATURATION) * ((heat - STALL_TEMP) / STALL_TEMP), 0, HS_SATURATION)
     else
         sat = clamp(sat - HS_DRAIN_RATE * dt * (sat / HS_SATURATION), 0, HS_SATURATION)
     end
@@ -1992,6 +2031,8 @@ local function reactor_ship_loop(shipManager)
             state.water = water
             state.fission = fission
             state.heat = heat
+            state.heatRate = state.prevHeat and (heat - state.prevHeat) / math.max(dt, 0.001) or 0
+            state.prevHeat = heat
             state.output = 0
             state.potentialOutput = 0
             state.idealAllocation = { 0, 0, 0, 0 }
@@ -2022,14 +2063,15 @@ local function reactor_ship_loop(shipManager)
     -- ===== CORE STABILITY: degradation, recovery & events =====
     local stability = state.stability or STABILITY_MAX
     local rodSpeedAbs = math.abs(state.rodSpeed or 0)
+    local aetherStabMult = (hasReactorAug(shipManager, AUG_AETHER) > 0) and 0.5 or 1
     if heat > NOMINAL_LIMIT then
-        stability = stability - STABILITY_HEAT_DRAIN * (heat - NOMINAL_LIMIT) / (MELTDOWN_TEMP - NOMINAL_LIMIT) * dt
+        stability = stability - STABILITY_HEAT_DRAIN * aetherStabMult * (heat - NOMINAL_LIMIT) / (MELTDOWN_TEMP - NOMINAL_LIMIT) * dt
     end
     if fission > FISSION_DANGER then
-        stability = stability - STABILITY_FISSION_DRAIN * (fission / FISSION_DANGER - 1) * dt
+        stability = stability - STABILITY_FISSION_DRAIN * aetherStabMult * (fission / FISSION_DANGER - 1) * dt
     end
     if rodSpeedAbs > STABILITY_ROD_SHOCK_THRESH then
-        stability = stability - STABILITY_ROD_SHOCK_DRAIN * (rodSpeedAbs - STABILITY_ROD_SHOCK_THRESH) * dt
+        stability = stability - STABILITY_ROD_SHOCK_DRAIN * aetherStabMult * (rodSpeedAbs - STABILITY_ROD_SHOCK_THRESH) * dt
     end
     -- A healthy green core holds its stability: no drift either way.  Only
     -- colder-than-green runs heal, and a shut-down reactor heals fastest.
@@ -2300,6 +2342,13 @@ local function reactor_ship_loop(shipManager)
     state.water = water
     state.fission = fission
     state.heat = heat
+    -- Core temperature ramp, K/s: the aether rod's damping term reads this.  It
+    -- has to be written HERE, with the heat, because at the top of a tick
+    -- state.heat and state.prevHeat hold the same value - sampling there gives 0
+    -- forever and the damper does nothing at all.  Written at the end it is the
+    -- ramp over the last tick, i.e. one dt (~0.06 s) of lag.
+    state.heatRate = state.prevHeat and (heat - state.prevHeat) / math.max(dt, 0.001) or 0
+    state.prevHeat = heat
     state.output = math.floor(actualOutput)
     state.potentialOutput = math.floor(potentialOutput)
     state.idealAllocation = idealAllocation
