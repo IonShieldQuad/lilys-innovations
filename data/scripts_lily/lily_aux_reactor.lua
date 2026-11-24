@@ -1771,6 +1771,10 @@ script.on_internal_event(Defines.InternalEvents.SET_BONUS_POWER, function(system
     -- Cap at what the system can accept: max level minus already-assigned bonus minus ion locks
     local capacity = system.powerState.second - amount - system.iLockCount
     local delivered = math.max(0, math.min(ideal, capacity))
+    -- surge: on top of the cable's share, still bounded by what the system can take
+    if state.abilityActive == "surge" and (state.surgeCount or 0) > 0 then
+        delivered = delivered + math.max(0, math.min(SURGE_POWER, capacity - delivered))
+    end
 
     -- Accumulate actual output for water/heat consumption in SHIP_LOOP
     state.actualOutputThisFrame = (state.actualOutputThisFrame or 0) + delivered
@@ -2046,7 +2050,11 @@ local function reactor_ship_loop(shipManager)
 
     -- ===== ABILITIES: cooldowns and the continuous ones =====
     -- (called through the module table: this loop sits above the ability block)
-    mods.lilyinno.auxreactor.updateAbilities(shipManager, state, dt)
+    -- The continuous abilities return this tick's heat and water: `heat`/`water`
+    -- were captured from state at the top of the tick and are written back at the
+    -- bottom, so an ability that edits state.heat directly would be overwritten a
+    -- few lines later by the untouched local.  Water dump is exactly that case.
+    heat, water = mods.lilyinno.auxreactor.updateAbilities(shipManager, state, dt, heat, water)
     if pendingNuke then
         pendingNuke.t = (pendingNuke.t or 0) + dt
         if pendingNuke.t > 15 then pendingNuke = nil end      -- shot missed or died
@@ -2785,8 +2793,12 @@ script.on_internal_event(Defines.InternalEvents.GET_DODGE_FACTOR,
         return Defines.Chain.CONTINUE, value
     end)
 
---- Per-tick upkeep for the continuous abilities.  Called from the ship loop.
-local function update_abilities(shipManager, state, dt)
+--- Per-tick upkeep for the continuous abilities.  Called from the ship loop with
+--- the live heat/water of the tick and returns them adjusted, because the loop
+--- writes state.heat/state.water from its own locals after this call.
+local function update_abilities(shipManager, state, dt, heat, water)
+    heat = heat or state.heat or 0
+    water = water or state.water or 0
     local cds = state.abilityCooldowns
     if cds then
         for k, v in pairs(cds) do
@@ -2795,20 +2807,22 @@ local function update_abilities(shipManager, state, dt)
     end
 
     local active = state.abilityActive
-    if not active then return end
+    if not active then return heat, water end
 
     if active == "water" then
-        local energy = state.water or 0
-        local heat = state.heat or 0
+        local energy = water
         local zone = getHeatZone(heat)
         local stopZone = state.abilityStopZone or 3
         if energy < MAX_WATER * WATER_DUMP_FLOOR or zone.id <= stopZone then
             state.abilityActive = nil
-            return
+            return heat, water
         end
         local burn = math.min(energy, WATER_DUMP_RATE * dt)
-        state.water = math.max(0, energy - burn)
-        state.heat = math.max(0, heat - burn * WATER_DUMP_HEAT)
+        water = math.max(0, energy - burn)
+        heat = math.max(0, heat - burn * WATER_DUMP_HEAT)
+        -- mirror the running tally for the panel, which reads state directly
+        state.water = water
+        state.heat = heat
     elseif active == "surge" then
         state.abilityTimer = (state.abilityTimer or 0) - dt
         state.stability = math.max(0, (state.stability or STABILITY_MAX) - SURGE_STAB_COST * dt)
@@ -2816,6 +2830,7 @@ local function update_abilities(shipManager, state, dt)
             ability_surge_end(shipManager, state)
         end
     end
+    return heat, water
 end
 
 mods.lilyinno.auxreactor.updateAbilities = update_abilities

@@ -91,7 +91,7 @@
 <text name="tooltip_lily_aux_reactor_btn_auto">Auto mode: the reactor trims its own control rod to hold the heat setpoint. Yellow side tabs mean it is on.</text>
 <text name="tooltip_lily_aux_reactor_btn_scram">SCRAM: drives the control rod fully in at speed, holds it there for 5 seconds and turns auto mode off.</text>
 <text name="tooltip_lily_aux_reactor_btn_cable">Cable %s: click, then pick a system to route reactor power into it.</text>
-<text name="tooltip_lily_aux_reactor_btn_ability">Ability key: %s. Reactor abilities are not implemented yet.</text>
+<text name="tooltip_lily_aux_reactor_btn_ability">Ability key: %s. Fires the loaded reactor ability; the menu under the panel chooses which one.</text>
 <text name="tooltip_lily_aux_reactor_tip_status">Core status: %s</text>
 <text name="tooltip_lily_aux_reactor_tip_heat">Heat: %s / %s - %s zone</text>
 <text name="tooltip_lily_aux_reactor_tip_fission">Fission: %s - safe limit %s</text>
