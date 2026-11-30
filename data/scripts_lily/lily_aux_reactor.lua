@@ -689,11 +689,14 @@ function mods.lilyinno.auxreactor.spawnAnim(name, shipManager, roomId)
     reactAnimations[#reactAnimations + 1] = { anim = anim, id = shipManager.iShipId }
 end
 
-local function triggerExplosion(shipManager, fission, heat, roomId)
+local function triggerExplosion(shipManager, fission, heat, roomId, maxed)
     if not roomId or roomId < 0 then return end
     -- containment scrubs most of the ignition risk out of the blast
     local fireMult = hasReactorAug(shipManager, AUG_CONTAINMENT) > 0 and 0.25 or 1
-    local intensity = 1.5 * clamp(fission / MAX_FISSION + heat / MAX_HEAT_SOFT, 0.5, 2)
+    -- the core's own charge sets the yield; the aether rod fires it at full
+    -- charge regardless, which is the only reason the shot can be taken from a
+    -- nominal reactor at all
+    local intensity = 1.5 * (maxed and 2 or clamp(fission / MAX_FISSION + heat / MAX_HEAT_SOFT, 0.5, 2))
     local hullDmg = math.min(8, 1 + math.floor(intensity * 4))
     local sysDmg  = math.min(8, math.floor(intensity * 4))
     local crewDmg = math.min(8, math.floor(intensity * 4))
@@ -2238,7 +2241,7 @@ local function reactor_ship_loop(shipManager)
         pendingBlast = nil
         local enemyShip = Hyperspace.ships.enemy
         if enemyShip then
-            triggerExplosion(enemyShip, blast.fission, blast.heat, blast.room)
+            triggerExplosion(enemyShip, blast.fission, blast.heat, blast.room, blast.maxed)
         end
     end
 
@@ -2784,6 +2787,11 @@ local function ability_gate(name, shipManager, state)
         if not reactor or (reactor.powerState.second or 0) < NUKE_MIN_LEVEL then
             return false, "needs level " .. NUKE_MIN_LEVEL
         end
+        -- an aether-eaten core keeps its housing intact past the point where a
+        -- normal one would be scrap: with the rod fitted the shot is available
+        -- from a cold, nominal reactor too (and hits at full strength, see
+        -- triggerExplosion)
+        if hasReactorAug(shipManager, AUG_AETHER) > 0 then return true end
         if fission < FISSION_DANGER * NUKE_MIN_FISSION and heat < WARNING_LIMIT then
             return false, "not critical"
         end
@@ -2867,6 +2875,7 @@ end
 local function ability_nuke(shipManager, state)
     local fission = state.fission or 0
     local heat = state.heat or 0
+    local maxed = hasReactorAug(shipManager, AUG_AETHER) > 0
     local reactor = shipManager:GetSystem(SYS_REACTOR)
     local enemy = Hyperspace.ships.enemy
     if not (reactor and enemy and enemy.ship) then return end
@@ -2886,9 +2895,9 @@ local function ability_nuke(shipManager, state)
         -- Lua 5.4 dropped math.atan2; atan(y, x) is the same function
         local heading = math.atan(to.y - from.y, to.x - from.x)
         space:CreateMissile(bp, from, 0, shipManager.iShipId, to, 1, heading)
-        pendingNuke = { heat = heat, fission = fission, room = roomId, t = 0 }
+        pendingNuke = { heat = heat, fission = fission, room = roomId, t = 0, maxed = maxed }
     else
-        pendingBlast = { heat = heat, fission = fission, room = roomId }
+        pendingBlast = { heat = heat, fission = fission, room = roomId, maxed = maxed }
     end
 
     -- the core leaving the housing: the meltdown burst plus the scram thunk, so
@@ -2964,11 +2973,14 @@ end
 --- the audio module is not loaded: a missing sound script must not silence the
 --- machine's cues.
 function mods.lilyinno.auxreactor.cue(suffix)
+    -- The bed files are named lily_aux_<stem>; the one-shot cues are
+    -- lily_aux_reactor_<cue>.  Passing the bare suffix logged "Sound name not
+    -- found: lily_aux_rod" five times a second and played nothing.
     local audio = mods.lilyinno.auxreactorAudio
     if audio and audio.play then
-        audio.play(suffix, false)
+        audio.play("reactor_" .. suffix, false)
     else
-        Hyperspace.Sounds:PlaySoundMix("lily_aux_" .. suffix, -1, false)
+        Hyperspace.Sounds:PlaySoundMix("lily_aux_reactor_" .. suffix, -1, false)
     end
 end
 

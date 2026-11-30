@@ -229,12 +229,15 @@ def damage_params(t):
                 grain_len=(lerp(18, 55), lerp(34, 90)))
 
 
-def crossfade_loop(x, ms=25, sr=SR):
-    """Wrap the tail into the head: stutters and dropouts killed the period.
+def crossfade_loop(x, ms=25, sr=SR, stretch=True):
+    """Wrap the tail into the head, so the buffer loops without a step.
 
-    The wrap shortens the buffer by `ms`, so it is stretched back: every file
-    has to be exactly one cycle long or the retrigger leaves a hole.  A 0.6%
-    stretch inside a broken signal is inaudible; a 25 ms hole is not.
+    After the wrap the last sample and the first are consecutive samples of the
+    original, which is as continuous as the material itself.  `stretch` puts the
+    lost `ms` back, which a retrigger clock needs (a file that is short leaves a
+    hole) -- but the stretch is an FFT resample, and a circular resample smears
+    that join back out.  Anything that ships with loop="true" in sounds.xml loops
+    at its own length, so it passes stretch=False and keeps the clean join.
     """
     k = int(sr * ms / 1000)
     if k * 2 >= len(x):
@@ -243,7 +246,7 @@ def crossfade_loop(x, ms=25, sr=SR):
     ramp = np.linspace(0.0, 1.0, k)
     y[:k] = x[:k] * ramp + x[-k:] * (1.0 - ramp)
     z = y[:-k]
-    return resample(z, len(z), len(x))
+    return resample(z, len(z), len(x)) if stretch else z
 
 
 def degrade(x, t, seed=1, sr=SR):

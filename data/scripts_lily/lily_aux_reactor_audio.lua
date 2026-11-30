@@ -13,10 +13,10 @@
 --
 -- WHY A LADDER OF FILES.  The engine cannot repitch or re-level a sound that
 -- is already playing, so every continuous value is quantised onto a ladder of
--- pre-rendered files (tools/gen_reactor_bed.py).  Each file is exactly one
--- 4.00 s cycle, phase-locked to that period: the Lua picks the nearest rung
--- and retriggers it at its own length, so a layer can appear, vanish or change
--- pitch and the restart lands on the same phase as the layers around it.
+-- pre-rendered files (tools/gen_reactor_bed.py).  Each file is one 4.00 s
+-- period of a steady machine, rendered periodic, and shipped with
+-- loop="true" so the engine loops it in hardware: the Lua picks the nearest
+-- rung, starts it, and stops it when the value leaves that rung.
 -- Because fission spans 0.01x to 100x of FISSION_DANGER, every ladder is
 -- log-spaced -- a linear ladder would spend all its rungs in the top decade.
 --
@@ -156,11 +156,13 @@ end
 function AB.play(name, loop)
     local v = AB.volume()
     if v <= 0 then return end
-    -- Ten is the default: pass -1 so the player's own SFX slider still governs
-    -- the reactor, the way every other sound in the game works.  A dial below or
-    -- above ten has to be pinned as a gain multiplier (1.0 = the file's level),
-    -- which is the price of having a dial at all -- it is opt-in, not the default.
-    local vol = (v == 10) and -1 or (v / 10)
+    -- Ten is the default and passes -1: the file plays at its own level, which
+    -- is what every other sound in the game does and what this module did before
+    -- it had a dial.  Any other position has to pin a gain, and the XML volume
+    -- the files carry is 5 on the engine's 0..10 scale, so unity for our files is
+    -- 0.5 -- hence v/20, which puts ten at the same loudness as -1 and makes
+    -- every step a tenth of the file's level either way.
+    local vol = (v == 10) and -1 or (v / 20)
     return Hyperspace.Sounds:PlaySoundMix(AB.PREFIX .. name, vol, loop)
 end
 
@@ -181,20 +183,31 @@ function AB.muted()
     return AB.volume() <= 0
 end
 
---- Reset every timer, so re-entering the bed (unmute, reboot, repower) starts
---- on a clean cycle instead of mid-way through a stale one.
+--- Reset every timer, so re-entering the bed (unmasked, reboot, repower) starts
+--- clean instead of mid-way through a stale one.
 local function reset(a)
     a.bedT, a.geigerT, a.breachT = 0, 0, 0
 end
 
---- How far before the end of a cycle the next one starts, and how long the old
---- copy takes to fade out underneath it.  The bed files are 4.000 s loops and
---- the cycle clock is a sum of frame deltas, so retriggering *at* the boundary
---- leaves a hole the width of the drift -- that hole is the break you hear every
---- four seconds.  Starting the next cycle early and fading the previous one out
---- across the overlap means the machine never actually stops.
-local LEAD = 0.08
-local FADE_MS = 180
+--- Fade out every layer that is playing.  Looped channels never end on their
+--- own, so this is the only thing that stops them.
+local function drop_bed(a)
+    local layers = a.layers
+    if not layers then return end
+    for _, ch in pairs(layers) do AB.stop(ch, BED_FADE_MS) end
+    a.layers = nil
+end
+
+--- The bed is a set of looped channels, not a clock.
+--- `loop="true"` in sounds.xml sets BASS_SAMPLE_LOOP when the file is decoded,
+--- so the engine wraps the sample sample-accurately and a layer plays until it is
+--- told to stop.  (PlaySoundMix's own `loop` argument is dead code in this
+--- build, and a Lua clock retriggering the file was measurably leaving 17-53 ms
+--- of silence at every wrap -- that was the break.)  A layer enters by starting
+--- its file and leaves by fading its channel out, so the mix changes without
+--- anything ever stopping at a boundary.
+local BED_FADE_MS = 420     -- how long a layer takes to leave
+local REPICK = 0.25         -- how often the mix is re-evaluated
 
 --- Pick the five layers for the cycle that is about to start.
 local function pick_layers(state, ctx, tier)
@@ -249,11 +262,7 @@ function AB.update(state, dt, ctx)
     end
 
     if AB.muted() or shut_down(state) then
-        -- a cold or silenced core does not wind down over four seconds, it stops
-        if a.chans then
-            for i = 1, #a.chans do AB.stop(a.chans[i], 250) end
-            a.chans = nil
-        end
+        drop_bed(a)
         reset(a)
         return
     end
@@ -261,20 +270,38 @@ function AB.update(state, dt, ctx)
     local tier = damage_tier(ctx.health, ctx.maxHealth)
     local fission = state.fission or 0
 
-    -- ---- the bed: five layers, one cycle, no seam ----
+    -- ---- the bed: five looped layers, reconciled ----
+    -- Nothing here is on a clock: every REPICK the wanted set is compared with
+    -- the playing set, and only the difference is touched.  A layer that changes
+    -- rung is a new file started against the old one's fade, which is a
+    -- crossfade and not a cut.
     a.bedT = a.bedT - dt
-    if a.bedT <= LEAD then
-        a.bedT = a.bedT + CYCLE
-        if a.bedT <= 0 then a.bedT = CYCLE end
-        local old = a.chans
-        local chans = {}
-        for _, name in ipairs(pick_layers(state, ctx, tier)) do
-            chans[#chans + 1] = AB.play(name, false)
+    if a.bedT <= 0 then
+        a.bedT = REPICK
+        local vol = AB.volume()
+        if vol ~= a.vol then
+            -- the engine cannot re-level a channel it is already playing, so a
+            -- volume change restarts the set
+            a.vol = vol
+            drop_bed(a)
         end
-        if old then
-            for i = 1, #old do AB.stop(old[i], FADE_MS) end
+        local want = pick_layers(state, ctx, tier)
+        local have = a.layers
+        if not have then
+            have = {}
+            a.layers = have
         end
-        a.chans = chans
+        local keep = {}
+        for i = 1, #want do
+            local name = want[i]
+            local ch = have[name]
+            if not ch then ch = AB.play(name, true) end
+            if ch then keep[name] = ch end
+        end
+        for name, ch in pairs(have) do
+            if not keep[name] then AB.stop(ch, BED_FADE_MS) end
+        end
+        a.layers = keep
     end
 
     -- ---- the counter: a rate, not a switch ----
