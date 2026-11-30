@@ -129,3 +129,4 @@
 <text name="tooltip_lily_aux_reactor_why_cables">No systems cabled to the reactor.</text>
 <text name="tooltip_lily_aux_reactor_why_critical">Not critical: raise fission or heat first.</text>
 <text name="tooltip_lily_aux_reactor_why_level">Needs a level %s reactor housing.</text>
+<text name="tooltip_lily_aux_reactor_why_missile">No missile in the rack to carry the core.</text>

@@ -1481,9 +1481,14 @@ Core overclock and Parallel processing are mutually exclusive
     <short>Ejected Core</short>
     <desc>The reactor core itself, still critical, on a ballistic arc.</desc>
     <radius>20</radius>
-    <damage>0</damage>
+    <!-- one point of damage is what generates the impact event the mod listens
+         for; the blast itself is applied from Lua.  sp is iShieldPiercing: the
+         warhead is a reactor core, a bubble does not stop it.  Sounds are played
+         by the script, because a projectile spawned with CreateMissile never
+         goes through a weapon's fire path. -->
+    <damage>1</damage>
     <shots>1</shots>
-    <sp>0</sp>
+    <sp>999</sp>
     <fireChance>0</fireChance>
     <breachChance>0</breachChance>
     <cooldown>1</cooldown>
@@ -1493,12 +1498,6 @@ Core overclock and Parallel processing are mutually exclusive
     <rarity>0</rarity>
     <missiles>0</missiles>
     <image>missile_3</image>
-    <launchSounds>
-        <sound>flak</sound>
-    </launchSounds>
-    <hitShipSounds>
-        <sound>explosion_large</sound>
-    </hitShipSounds>
     <weaponArt>shotgun_3</weaponArt>
 </weaponBlueprint>
 

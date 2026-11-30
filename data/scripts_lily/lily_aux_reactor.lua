@@ -145,7 +145,10 @@ local SCRAM_HOLD      = 5.0      -- seconds at rod 0 before scram clears
 -- ============================================================
 -- ABILITY TUNING
 -- ============================================================
-local AB_COOLDOWN      = { water = 8, rad = 25, surge = 30, nuke = 0 }
+-- nuke is the longest cold, and it is paid after the core is rebuilt: the
+-- shot spends the reactor itself.  Re-tunable.
+local AB_COOLDOWN      = { water = 8, rad = 25, surge = 30, nuke = 40 }
+local NUKE_MISSILES    = 1        -- rounds the warhead needs in the rack
 local WATER_DUMP_RATE  = 6.0      -- water units/s burned while dumping
 local WATER_DUMP_HEAT  = 26.0     -- heat/s removed per unit burned, before scaling
 local WATER_DUMP_FLOOR = 0.10     -- must stop with 10% of the tank left
@@ -1394,6 +1397,7 @@ local function render_reactor_box(systemBox)
         ["water low"] = "water", ["too cold"] = "cold",
         ["fission low"] = "fission", ["no output"] = "output",
         ["no cables"] = "cables", ["not critical"] = "critical",
+        ["no missile"] = "missile",
     }
 
     local function why_text(why)
@@ -2189,6 +2193,7 @@ local function reactor_ship_loop(shipManager)
             -- a rebuilt core starts from cold: clear the loop locals too, or the
             -- physics below writes the old heat/fission straight back
             state.broken = false
+            state.nuked = nil
             water, heat, fission = 0, 0, 0
             state.water = 0
             state.heat = 0
@@ -2234,13 +2239,17 @@ local function reactor_ship_loop(shipManager)
     mods.lilyinno.auxreactor.updateFx(shipManager, state, dt, heat, fission)
     if pendingNuke then
         pendingNuke.t = (pendingNuke.t or 0) + dt
-        if pendingNuke.t > 15 then pendingNuke = nil end      -- shot missed or died
+        if pendingNuke.t > 15 then
+            pendingNuke = nil                                 -- shot missed or died
+            mods.lilyinno.auxreactor.nukeProjId = nil
+        end
     end
     if pendingBlast and shipManager.iShipId == 0 then
         local blast = pendingBlast
         pendingBlast = nil
         local enemyShip = Hyperspace.ships.enemy
         if enemyShip then
+            pcall(function() Hyperspace.Sounds:PlaySoundMix("explosionNuke", -1, false) end)
             triggerExplosion(enemyShip, blast.fission, blast.heat, blast.room, blast.maxed)
         end
     end
@@ -2566,7 +2575,9 @@ local function reactor_ship_loop(shipManager)
     end
 
     -- ===== MELTDOWN CHECK =====
-    if health <= 0 then
+    -- the nuke destroys the core by hand; that is not a meltdown and must not
+    -- detonate what is left of it on the player's own ship
+    if health <= 0 and not state.nuked then
         state.broken = true
         state.controlRod = 0
         state.rodTarget = 0
@@ -2787,6 +2798,9 @@ local function ability_gate(name, shipManager, state)
         if not reactor or (reactor.powerState.second or 0) < NUKE_MIN_LEVEL then
             return false, "needs level " .. NUKE_MIN_LEVEL
         end
+        if (shipManager:GetMissileCount() or 0) < NUKE_MISSILES then
+            return false, "no missile"
+        end
         -- an aether-eaten core keeps its housing intact past the point where a
         -- normal one would be scrap: with the rod fitted the shot is available
         -- from a cold, nominal reactor too (and hits at full strength, see
@@ -2894,33 +2908,50 @@ local function ability_nuke(shipManager, state)
     if bp and space then
         -- Lua 5.4 dropped math.atan2; atan(y, x) is the same function
         local heading = math.atan(to.y - from.y, to.x - from.x)
-        space:CreateMissile(bp, from, 0, shipManager.iShipId, to, 1, heading)
-        pendingNuke = { heat = heat, fission = fission, room = roomId, t = 0, maxed = maxed }
+        local shot = space:CreateMissile(bp, from, 0, shipManager.iShipId, to, 1, heading)
+        if shot then
+            pendingNuke = { heat = heat, fission = fission, room = roomId, t = 0, maxed = maxed }
+        else
+            -- the spawn was refused: land the warhead anyway rather than swallow it
+            pendingBlast = { heat = heat, fission = fission, room = roomId, maxed = maxed }
+        end
     else
         pendingBlast = { heat = heat, fission = fission, room = roomId, maxed = maxed }
     end
 
-    -- the core leaving the housing: the meltdown burst plus the scram thunk, so
-    -- the player sees and hears the reactor die even though the missile is
-    -- already in flight
-    mods.lilyinno.auxreactor.spawnAnim("lily_aux_reactor_explosion", shipManager, reactor.roomId)
+    -- the core is out of the housing, so the housing is scrap: no level is
+    -- spent and nothing explodes here -- the shot went with the missile.  The
+    -- panel reads destroyed (hp zero) and supplies nothing until a crew member
+    -- has repaired it, at which point it comes back cold, as a new reactor does.
     mods.lilyinno.auxreactor.cue("scram")
-
-    -- the reactor is gone the moment it is fired
-    if reactor then
-        local before = reactor.powerState.second or 1
-        pcall(function() reactor:UpgradeSystem(-1) end)
-        -- if the engine refused the downgrade the cap is unchanged; drop it by hand
-        if (reactor.powerState.second or 1) >= before and before > 1 then
-            reactor.powerState.second = before - 1
-        end
-    end
+    -- suppress the meltdown branch for this tick: heat is about to be zeroed,
+    -- but the tick's own locals still hold the old value and would fire the
+    -- meltdown burst on the player's ship a few lines later.  The flags go in
+    -- before the system is damaged, so the mod's own damage hooks short-circuit.
+    state.nuked = true
     state.broken = true
+    if reactor then
+        -- destroy it through the engine's own damage path, then pin the numbers:
+        -- the pair fields are a struct view, and a write that the engine does not
+        -- take would leave a live reactor wearing a broken picture
+        pcall(function()
+            local hp = reactor.healthState.first or 1
+            reactor:PartialDamage(hp > 0 and hp or 1)
+        end)
+        pcall(function()
+            reactor.healthState.first = 0                 -- hp to zero
+            reactor.powerState.first = 0                  -- and no output
+            reactor.fDamage = reactor.fMaxDamage          -- the damage bar is full
+        end)
+    end
     state.controlRod = 0
     state.rodTarget = 0
+    state.rodSpeed = 0
     state.heat = 0
+    state.heatRate = 0
     state.fission = 0
     state.water = 0
+    state.output = 0
     state.hsSaturation = 0
     state.stability = STABILITY_MAX
     state.destabilized = nil
@@ -2928,16 +2959,50 @@ local function ability_nuke(shipManager, state)
     state.abilityTimer = nil
     state.scram = false
     state.scramHold = nil
+    state.pumpStalled = nil
 end
 
 --- The ejected core detonates where its missile lands.  The blast is queued and
 --- fired from the ship loop: calling DamageArea from inside a DAMAGE_AREA hook
 --- re-enters the damage system mid-event.
+--- A projectile spawned with CreateMissile never passes through a weapon, so
+--- nothing has played a launch sound for it.  This is also the one place that
+--- hands us the live projectile: keep its id, so the impact hook can tell the
+--- ejected core apart from every other shot in the air.
+script.on_internal_event(Defines.InternalEvents.PROJECTILE_FIRE,
+    function(projectile)
+        pcall(function()
+            local ext = projectile and projectile.extend
+            if ext and ext.name == "LILY_AUX_REACTOR_NUKE" then
+                mods.lilyinno.auxreactor.nukeProjId = projectile.selfId
+                local dmg = projectile.damage
+                if dmg then
+                    dmg.iShieldPiercing = 999
+                    dmg.iDamage = math.max(1, dmg.iDamage or 0)
+                end
+                Hyperspace.Sounds:PlaySoundMix("nukeMissileLaunch", -1, false)
+            end
+        end)
+        return Defines.Chain.CONTINUE
+    end)
+
 script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA,
     function(ship, projectile, location, damage, forceHit, shipFriendlyFire)
         if pendingNuke and projectile and ship and ship.iShipId == 1 then
-            pendingBlast = pendingNuke
-            pendingNuke = nil
+            -- only the ejected core detonates: any other projectile landing on
+            -- the enemy used to fire the warhead too
+            local mine = false
+            pcall(function()
+                local ext = projectile.extend
+                mine = (ext and ext.name == "LILY_AUX_REACTOR_NUKE")
+                    or (projectile.selfId ~= nil
+                        and projectile.selfId == mods.lilyinno.auxreactor.nukeProjId)
+            end)
+            if mine then
+                pendingBlast = pendingNuke
+                pendingNuke = nil
+                mods.lilyinno.auxreactor.nukeProjId = nil
+            end
         end
         return Defines.Chain.CONTINUE, forceHit, shipFriendlyFire
     end)
@@ -3269,6 +3334,10 @@ function mods.lilyinno.auxreactor.useAbility()
         cold = AB_COOLDOWN.surge
     elseif name == "nuke" then
         ability_nuke(shipManager, state)
+        -- the warhead is a missile, not a magic bolt
+        if (shipManager:GetMissileCount() or 0) >= NUKE_MISSILES then
+            pcall(function() shipManager:ModifyMissileCount(-NUKE_MISSILES) end)
+        end
         cold = AB_COOLDOWN.nuke
     end
 
