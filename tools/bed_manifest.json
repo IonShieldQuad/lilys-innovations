@@ -340,8 +340,11 @@
  "cues": {
   "geiger_tick": "geiger_tick",
   "geiger_harsh": "geiger_harsh",
-  "breach": "breach",
   "warn": "warn",
-  "crit": "crit"
+  "crit": "crit",
+  "breach_0": "breach_0",
+  "breach_1": "breach_1",
+  "breach_2": "breach_2",
+  "breach_3": "breach_3"
  }
 }

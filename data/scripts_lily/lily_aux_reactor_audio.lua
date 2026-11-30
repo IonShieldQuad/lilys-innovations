@@ -20,10 +20,15 @@
 -- Because fission spans 0.01x to 100x of FISSION_DANGER, every ladder is
 -- log-spaced -- a linear ladder would spend all its rungs in the top decade.
 --
--- Volumes are baked into the files.  PlaySoundMix's volume argument lives on
--- the same 0..10 scale as the XML, which is not ours to reinterpret; passing
--- -1 keeps the XML's own value, so the game's SFX slider and the mute toggle
--- both still mean what the player expects.
+-- Volumes are baked into the files, and PlaySoundMix's volume argument is a
+-- gain multiplier, not a level: vertical mixing is not available.  Passing -1
+-- plays at the file's own level *through the player's SFX slider*, which is
+-- what the dial's default of ten does; any other value pins the sound as a
+-- multiple of unity (see AB.play).
+--
+-- The loop flag is dead code in this build -- every sound is a one-shot -- so
+-- the cycle is retriggered from here, and the retrigger is the seam: it starts
+-- LEAD early and fades the previous copy out underneath (see the bed block).
 --
 -- Damage.  A failing plant cannot be distorted after the fact -- the engine
 -- mixes separate files -- so every stem ships clean and in three damaged
@@ -40,13 +45,16 @@ local DANGER = C.FISSION_DANGER or 5000
 local STABILITY_MAX = C.STABILITY_MAX or 100
 local MAX_WATER = C.MAX_WATER or 100
 local STALL_TEMP = C.STALL_TEMP or 100
+local MIN_FISSION = C.MIN_FISSION or 0.1
 
 local LOG10 = 1 / math.log(10)
 local CYCLE = 4.0
 
 AB.PREFIX = "lily_aux_"
 AB.CYCLE = CYCLE
-AB.MUTE_VAR = "lily_aux_reactor_sounds_disabled"
+AB.VOLUME_VAR = "lily_aux_reactor_volume"   -- 0..11, 10 = the file's own level
+AB.VOLUME_MAX = 11
+AB.VOLUME_DEFAULT = 10
 
 local function clamp(v, lo, hi)
     if v < lo then return lo end
@@ -63,6 +71,8 @@ AB.ladder = {
     flow = { "flow_0", "flow_1", "flow_2", "flow_3", "flow_4" },
     pump = { "pump_0", "pump_1", "pump_2", "pump_3", "pump_4" },
     strain = { "strain_0", "strain_1", "strain_2" },
+    -- the survey meter: the same rad scale the glow and the crew damage use
+    breach = { "breach_0", "breach_1", "breach_2", "breach_3" },
 }
 
 AB.marks = {
@@ -72,6 +82,10 @@ AB.marks = {
     flow = { 0.20, 0.40, 0.60, 0.80, 1.00 },   -- coolant inventory
     pump = { 0.30, 0.475, 0.65, 0.825, 1.00 }, -- pump speed
     strain = { 45.0, 70.0, 95.0 },  -- severity (STABILITY_MAX - stability)
+    -- rad activity, the number the glow and the crew damage read: sqrt of the
+    -- fission ratio times the damage share, so 0.5 is a danger-limit core at
+    -- half health and 9 is a runaway at 90 % damage
+    breach = { 0.05, 0.20, 0.80, 3.00 },
 }
 
 --- 1..n.  Mirrors the generator's own rung_index().
@@ -120,13 +134,51 @@ local function withTier(stem, name, tier)
     return name .. "_d" .. tier
 end
 
-local function sound(name)
-    Hyperspace.Sounds:PlaySoundMix(AB.PREFIX .. name, -1, false)
+--- The reactor's own volume, 0..11.
+--- Ten is the level the files were mastered to, eleven is a tenth above it (a
+--- player who wants the machine to dominate), zero is silence -- so the old
+--- on/off toggle is just the two ends of this one dial.
+function AB.volume()
+    local v = Hyperspace.metaVariables[AB.VOLUME_VAR]
+    if v == nil then
+        Hyperspace.metaVariables[AB.VOLUME_VAR] = AB.VOLUME_DEFAULT
+        return AB.VOLUME_DEFAULT
+    end
+    v = math.floor((tonumber(v) or AB.VOLUME_DEFAULT) + 0.5)
+    if v < 0 then return 0 end
+    if v > AB.VOLUME_MAX then return AB.VOLUME_MAX end
+    return v
 end
 
+--- Play one of the reactor's sounds at the current volume, returning the
+--- channel so a caller can fade it out later.  `loop` is for the alarm and rod
+--- channels; the bed owns its own cycle clock.
+function AB.play(name, loop)
+    local v = AB.volume()
+    if v <= 0 then return end
+    -- Ten is the default: pass -1 so the player's own SFX slider still governs
+    -- the reactor, the way every other sound in the game works.  A dial below or
+    -- above ten has to be pinned as a gain multiplier (1.0 = the file's level),
+    -- which is the price of having a dial at all -- it is opt-in, not the default.
+    local vol = (v == 10) and -1 or (v / 10)
+    return Hyperspace.Sounds:PlaySoundMix(AB.PREFIX .. name, vol, loop)
+end
+
+--- Fade a channel out.  Guarded: a bad channel number must cost one layer, not
+--- the tick.
+function AB.stop(channel, fadeMs)
+    if not channel or channel <= 0 then return end
+    pcall(function() Hyperspace.Sounds:StopChannel(channel, fadeMs) end)
+end
+
+local function sound(name)
+    AB.play(name, false)
+end
+
+--- Silent: the dial is at zero.  A fully shut-down reactor is handled
+--- separately -- it makes no sound whether the dial is up or not.
 function AB.muted()
-    local v = Hyperspace.metaVariables[AB.MUTE_VAR]
-    return v and v > 0
+    return AB.volume() <= 0
 end
 
 --- Reset every timer, so re-entering the bed (unmute, reboot, repower) starts
@@ -134,6 +186,15 @@ end
 local function reset(a)
     a.bedT, a.geigerT, a.breachT = 0, 0, 0
 end
+
+--- How far before the end of a cycle the next one starts, and how long the old
+--- copy takes to fade out underneath it.  The bed files are 4.000 s loops and
+--- the cycle clock is a sum of frame deltas, so retriggering *at* the boundary
+--- leaves a hole the width of the drift -- that hole is the break you hear every
+--- four seconds.  Starting the next cycle early and fading the previous one out
+--- across the overlap means the machine never actually stops.
+local LEAD = 0.08
+local FADE_MS = 180
 
 --- Pick the five layers for the cycle that is about to start.
 local function pick_layers(state, ctx, tier)
@@ -156,6 +217,23 @@ local function pick_layers(state, ctx, tier)
     return layers
 end
 
+--- Fission sits on MIN_FISSION once the rod is home, so the floor -- not zero --
+--- is what "shut down" means.  A core that is off makes no sound at all: the
+--- absence of the bed is the signal.
+local function shut_down(state)
+    return (state.fission or 0) <= MIN_FISSION * 1.0001
+end
+
+--- Rad activity: the number the reactor glow and the crew damage are both read
+--- from -- sqrt of the fission ratio times the share of the core that is broken,
+--- so it climbs with runaway fission and with damage at the same time.
+local function rad_activity(state, ctx)
+    local ratio = clamp((state.fission or 0) / DANGER, 0.0, 100.0)
+    local maxH = (ctx.maxHealth or 0) > 0 and ctx.maxHealth or 1
+    local sev = 1 - (ctx.health or maxH) / maxH
+    return math.sqrt(ratio) * clamp(sev, 0.0, 1.0)
+end
+
 --- Called once per tick from updateFx, which already knows the tick's heat,
 --- fission and danger zone.  Kept in one place so every cadence below is
 --- visible together.
@@ -170,46 +248,59 @@ function AB.update(state, dt, ctx)
         reset(a)
     end
 
-    if AB.muted() then
+    if AB.muted() or shut_down(state) then
+        -- a cold or silenced core does not wind down over four seconds, it stops
+        if a.chans then
+            for i = 1, #a.chans do AB.stop(a.chans[i], 250) end
+            a.chans = nil
+        end
         reset(a)
         return
     end
 
     local tier = damage_tier(ctx.health, ctx.maxHealth)
+    local fission = state.fission or 0
 
-    -- ---- the bed: five layers, one cycle ----
+    -- ---- the bed: five layers, one cycle, no seam ----
     a.bedT = a.bedT - dt
-    if a.bedT <= 0 then
+    if a.bedT <= LEAD then
         a.bedT = a.bedT + CYCLE
         if a.bedT <= 0 then a.bedT = CYCLE end
+        local old = a.chans
+        local chans = {}
         for _, name in ipairs(pick_layers(state, ctx, tier)) do
-            sound(name)
+            chans[#chans + 1] = AB.play(name, false)
         end
+        if old then
+            for i = 1, #old do AB.stop(old[i], FADE_MS) end
+        end
+        a.chans = chans
     end
 
-    -- ---- the counter: cadence is the fission rate, logarithmically ----
-    -- 0.7 s at criticality, ~5.5 s in a cold core, ~0.09 s in a runaway --
-    -- clamped so it never becomes a solid tone.
+    -- ---- the counter: a rate, not a switch ----
+    -- Fission is exponential, so the interval has to be logarithmic or the whole
+    -- audible range spends itself in one decade: 1.2 s at fission 1 (one tick at
+    -- a time), 0.5 s at 10, 0.19 s at 100, 0.043 s at the danger limit and a
+    -- pinned hiss under a runaway, capped so it never becomes a solid tone.
     a.geigerT = a.geigerT - dt
     if a.geigerT <= 0 then
-        local ratio = clamp((state.fission or 0) / DANGER, 0.01, 100.0)
-        local iv = clamp(0.7 * (10 ^ (-0.45 * math.log(ratio) * LOG10)), 0.03, 6.0)
-        a.geigerT = iv * (0.85 + 0.3 * math.random())
+        local iv = clamp(1.2 * (fission ^ -0.4), 0.03, 6.0)
+        a.geigerT = iv * (0.9 + 0.2 * math.random())
         sound("geiger_tick")
     end
 
-    -- ---- the leak: an external survey meter, not the ship's own counter ----
-    -- A damaged core that is also hot is emitting into the compartment; the
-    -- meter reads that, so it is a different voice at a fixed, pinned rate.
-    -- A damaged core is a hazard; a damaged core that is also hot is emitting
-    -- into the compartment.  The meter only runs for the second case, because
-    -- that is when there is something outside the core to measure.
-    local leaking = tier >= 2 or (tier >= 1 and (ctx.heat or 0) > STALL_TEMP)
+    -- ---- the leak: an external survey meter ----
+    -- It reads rad activity, the same number the glow and the crew damage use,
+    -- so a crack in a cold core measures nothing and a runaway with the cladding
+    -- gone pegs the needle.  Its rate is a ladder of pre-rendered meters for the
+    -- same reason the bed is: a playing file cannot be sped up.
+    local activity = rad_activity(state, ctx)
+    local leaking = tier >= 1 and activity > 0 and (ctx.heat or 0) > STALL_TEMP
     a.breachT = a.breachT - dt
     if a.breachT <= 0 then
         if leaking then
             a.breachT = CYCLE
-            sound("breach")
+            sound(pick("breach", activity))
         else
             a.breachT = 0.5
         end

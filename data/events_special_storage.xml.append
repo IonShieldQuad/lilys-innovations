@@ -4153,7 +4153,12 @@ Incompatible with battery performance upgrades.]</text>
             </choice>
         </event>
     </choice>
-    <choice req="lily_aux_reactor" lvl="5" max_lvl="5" blue="false" hidden="true">
+    <!-- Gated on the same augmentation as the other three, not on the system:
+         `req` only resolves systems, augmentations and meta-variables, so naming
+         the reactor here matched nothing and the row never appeared at all.  The
+         housing level and the charge are checked when the key is pressed, which
+         is where a player can see why it is grey. -->
+    <choice req="UPG_LILY_REACTOR_ABILITIES" lvl="1" blue="false" hidden="true">
         <text>Nuke.</text>
         <event>
             <text>You set the reactor ability to Nuke.</text>
@@ -4163,10 +4168,6 @@ Incompatible with battery performance upgrades.]</text>
                 <event load="STORAGE_CHECK"/>
             </choice>
         </event>
-    </choice>
-    <choice req="lily_aux_reactor" max_lvl="4" blue="false" hidden="true">
-        <text>Nuke. [Needs Aux. Reactor level 5]</text>
-        <event load="OPTION_INVALID"/>
     </choice>
     <choice req="pilot" lvl="1" blue="false" hidden="true">
         <text>Nevermind.</text>
@@ -4487,16 +4488,81 @@ Incompatible with battery performance upgrades.]</text>
         </event>
     </mod-append:choice>
 
-    <mod-append:choice req="lily_aux_reactor_sounds_disabled" lvl="0" max_lvl="0" blue="false">
-        <text>Disable aux. reactor sounds.</text>
+    <!-- Aux. reactor volume, 0..11.  Exactly one row is visible -- the level the
+         dial is on -- and clicking it steps to the next, wrapping 11 back to 0.
+         FTL settings rows cannot hold a slider, so the row itself is the dial:
+         ten is the level the files were mastered to, eleven sits a tenth above
+         it, zero is silence. -->
+    <mod-append:choice req="lily_aux_reactor_volume" lvl="0" max_lvl="0" blue="false">
+        <text>Aux. reactor volume: 0 / 11 (silent).</text>
         <event>
-            <metaVariable name="lily_aux_reactor_sounds_disabled" op="set" value="1"/>
+            <metaVariable name="lily_aux_reactor_volume" op="set" value="1"/>
         </event>
     </mod-append:choice>
-    <mod-append:choice req="lily_aux_reactor_sounds_disabled" lvl="1" blue="false">
-        <text>Enable aux. reactor sounds.</text>
+    <mod-append:choice req="lily_aux_reactor_volume" lvl="1" max_lvl="1" blue="false">
+        <text>Aux. reactor volume: 1 / 11.</text>
         <event>
-            <metaVariable name="lily_aux_reactor_sounds_disabled" op="set" value="0"/>
+            <metaVariable name="lily_aux_reactor_volume" op="set" value="2"/>
+        </event>
+    </mod-append:choice>
+    <mod-append:choice req="lily_aux_reactor_volume" lvl="2" max_lvl="2" blue="false">
+        <text>Aux. reactor volume: 2 / 11.</text>
+        <event>
+            <metaVariable name="lily_aux_reactor_volume" op="set" value="3"/>
+        </event>
+    </mod-append:choice>
+    <mod-append:choice req="lily_aux_reactor_volume" lvl="3" max_lvl="3" blue="false">
+        <text>Aux. reactor volume: 3 / 11.</text>
+        <event>
+            <metaVariable name="lily_aux_reactor_volume" op="set" value="4"/>
+        </event>
+    </mod-append:choice>
+    <mod-append:choice req="lily_aux_reactor_volume" lvl="4" max_lvl="4" blue="false">
+        <text>Aux. reactor volume: 4 / 11.</text>
+        <event>
+            <metaVariable name="lily_aux_reactor_volume" op="set" value="5"/>
+        </event>
+    </mod-append:choice>
+    <mod-append:choice req="lily_aux_reactor_volume" lvl="5" max_lvl="5" blue="false">
+        <text>Aux. reactor volume: 5 / 11.</text>
+        <event>
+            <metaVariable name="lily_aux_reactor_volume" op="set" value="6"/>
+        </event>
+    </mod-append:choice>
+    <mod-append:choice req="lily_aux_reactor_volume" lvl="6" max_lvl="6" blue="false">
+        <text>Aux. reactor volume: 6 / 11.</text>
+        <event>
+            <metaVariable name="lily_aux_reactor_volume" op="set" value="7"/>
+        </event>
+    </mod-append:choice>
+    <mod-append:choice req="lily_aux_reactor_volume" lvl="7" max_lvl="7" blue="false">
+        <text>Aux. reactor volume: 7 / 11.</text>
+        <event>
+            <metaVariable name="lily_aux_reactor_volume" op="set" value="8"/>
+        </event>
+    </mod-append:choice>
+    <mod-append:choice req="lily_aux_reactor_volume" lvl="8" max_lvl="8" blue="false">
+        <text>Aux. reactor volume: 8 / 11.</text>
+        <event>
+            <metaVariable name="lily_aux_reactor_volume" op="set" value="9"/>
+        </event>
+    </mod-append:choice>
+    <mod-append:choice req="lily_aux_reactor_volume" lvl="9" max_lvl="9" blue="false">
+        <text>Aux. reactor volume: 9 / 11.</text>
+        <event>
+            <metaVariable name="lily_aux_reactor_volume" op="set" value="10"/>
+        </event>
+    </mod-append:choice>
+    <mod-append:choice req="lily_aux_reactor_volume" lvl="10" max_lvl="10" blue="false">
+        <text>Aux. reactor volume: 10 / 11 (default).</text>
+        <event>
+            <metaVariable name="lily_aux_reactor_volume" op="set" value="11"/>
+        </event>
+    </mod-append:choice>
+    <mod-append:choice req="lily_aux_reactor_volume" lvl="11" max_lvl="11" blue="false">
+        <text>Aux. reactor volume: 11 / 11 (loudest).</text>
+        <event>
+            <metaVariable name="lily_aux_reactor_volume" op="set" value="0"/>
         </event>
     </mod-append:choice>
 

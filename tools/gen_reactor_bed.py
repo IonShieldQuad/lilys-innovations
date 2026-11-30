@@ -162,23 +162,30 @@ def cue_geiger(path, voice, grit=True, peak_db=-10.0):
     return c
 
 
-def cue_breach(path, seconds=4.0):
-    """An external survey meter pinned: 20-50 clicks/s, rate surging."""
-    rng = np.random.default_rng(5)
+BREACH_RATES = (3.0, 7.0, 15.0, 33.0)   # clicks/s; the Lua picks by rad activity
+
+
+def cue_breach(path, rate, seconds=4.0):
+    """An external survey meter at a fixed rate, the way a real one clicks.
+
+    The whole point of the ladder is that the rate is the reading: 3/s is a
+    crack in a hot but nearly intact core, 33/s is a runaway with the cladding
+    gone.  Interval jitter stays well inside one click so the rate reads true.
+    """
+    rng = np.random.default_rng(int(rate * 7) + 5)
     n = int(dsp.SR * seconds)
     buf = np.zeros(n)
     bank = dsp.click_bank(voice=dsp.HARSH, grit=True, count=4, seed0=200)
+    step = 1.0 / rate
     t = 0.0
     k = 0
     while t < seconds:
-        surge = 1.0 + 0.55 * np.sin(2 * np.pi * 0.5 * t)
         c = bank[k % 4]
         i = int(t * dsp.SR)
         seg = c[: max(0, min(len(c), n - i))]
-        buf[i:i + len(seg)] += seg * (0.55 + 0.45 * rng.random())
+        buf[i:i + len(seg)] += seg * (0.62 + 0.38 * rng.random())
         k += 1
-        t += (0.030 / max(0.25, surge)) * rng.uniform(0.55, 1.5)
-    buf = dsp.crossfade_loop(buf)
+        t += step * rng.uniform(0.9, 1.1)
     dsp.write_wav(path, dsp.seat(buf, -10.0))
 
 
@@ -267,11 +274,17 @@ def main(argv):
 
     cue_geiger(os.path.join(OUT_DIR, f"{SND_PREFIX}geiger_tick.wav"), dsp.VEILED)
     cue_geiger(os.path.join(OUT_DIR, f"{SND_PREFIX}geiger_harsh.wav"), dsp.HARSH)
-    cue_breach(os.path.join(OUT_DIR, f"{SND_PREFIX}breach.wav"))
+    breach_names = []
+    for i, rate in enumerate(BREACH_RATES):
+        name = f"breach_{i}"
+        cue_breach(os.path.join(OUT_DIR, f"{SND_PREFIX}{name}.wav"), rate)
+        breach_names.append(name)
     cue_alarms(os.path.join(OUT_DIR, f"{SND_PREFIX}warn.wav"),
                os.path.join(OUT_DIR, f"{SND_PREFIX}crit.wav"))
     manifest["cues"] = {"geiger_tick": "geiger_tick", "geiger_harsh": "geiger_harsh",
-                        "breach": "breach", "warn": "warn", "crit": "crit"}
+                        "warn": "warn", "crit": "crit"}
+    for name in breach_names:
+        manifest["cues"][name] = name
 
     with open(os.path.join(HERE, "bed_manifest.json"), "w") as f:
         json.dump(manifest, f, indent=1)

@@ -170,8 +170,11 @@ local SURGE_BOOST = {
     shield = 0.05,   -- SHIELD_RECHARGE: +5 % per point of power fed to shields
     weapon = 0.02,   -- AUTO_COOLDOWN:   +2 % per point of power fed to weapons
     dodge  = 1.5,    -- evasion:        +1.5 % per point of power fed to engines
-    ion    = 2,      -- ion locks taken by each cabled system at the end
+    ion    = 2,      -- ion bars taken by each cabled system at the end
 }
+-- Two bars, but five seconds: the engine charges five seconds per ion point, so
+-- the lock timer is cut back after the discharge lands.
+local SURGE_ION_SECONDS = 5.0
 
 -- Core stability
 local STABILITY_MAX              = 100
@@ -183,6 +186,7 @@ local STABILITY_FISSION_DRAIN    = 0.5
 -- are published here instead of being copied there.
 mods.lilyinno.auxreactor.constants = {
     FISSION_DANGER = FISSION_DANGER,
+    MIN_FISSION = MIN_FISSION,
     STABILITY_MAX = STABILITY_MAX,
     MAX_WATER = MAX_WATER,
     STALL_TEMP = STALL_TEMP,
@@ -563,13 +567,10 @@ local function get_installed_ability(shipManager)
     if hasReactorAug(shipManager, AUG_ABILITIES) == 0 then return "locked" end
     local v = Hyperspace.playerVariables[ABILITY_SELECT_VAR]
     local name = v and ABILITY_BY_INDEX[v] or nil
+    -- A level-4 housing is not a reason to hide the ability: the key stays
+    -- visible and greyed and the tooltip names the level it needs.  Hiding it
+    -- reads as "the ability is missing", which is exactly how it was reported.
     if not name then return "locked" end
-    if name == "nuke" then
-        local reactor = shipManager:GetSystem(SYS_REACTOR)
-        if not reactor or (reactor.powerState.second or 0) < NUKE_MIN_LEVEL then
-            return "locked"           -- the housing cannot hold an ejection charge
-        end
-    end
     return name
 end
 
@@ -742,7 +743,7 @@ local function triggerExplosion(shipManager, fission, heat, roomId)
         end
     end
 
-    Hyperspace.Sounds:PlaySoundMix("lily_aux_reactor_shockwave", -1, false)
+    mods.lilyinno.auxreactor.cue("shockwave")
 end
 
 -- ============================================================
@@ -1471,9 +1472,40 @@ local function render_reactor_box(systemBox)
                     if icon == "surge" and desc ~= "" then
                         desc = string.format(desc, SURGE_DURATION)
                     end
-                    tip = string.format(
-                        Hyperspace.Text:GetText("tooltip_lily_aux_reactor_btn_ability"),
-                        title, status, desc)
+                    -- Blocks, not a sentence: the name and its description,
+                    -- then the cooldown -- the dial's number while the key is
+                    -- idle, the live timer while it runs or cools -- and, only
+                    -- when there is one, the reason it will not fire, set off
+                    -- by a blank line so it reads as a separate message.
+                    local function key(name, fallback)
+                        local s = Hyperspace.Text:GetText(name)
+                        if not s or s == "" or s == name then return fallback end
+                        return s
+                    end
+                    local cost = AB_COOLDOWN[icon] or 0
+                    local costLine
+                    if cost <= 0 then
+                        costLine = key("tooltip_lily_aux_reactor_ability_cd_none",
+                            "Cooldown: none")
+                    else
+                        costLine = string.format(key(
+                            "tooltip_lily_aux_reactor_ability_cd",
+                            "Cooldown: %s s"), cost)
+                    end
+                    local active = state.abilityActive == icon
+                    local lines = { title, "" }
+                    if desc ~= "" then lines[#lines + 1] = desc end
+                    if (active or cd > 0) and status and status ~= "" then
+                        lines[#lines + 1] = status
+                    else
+                        lines[#lines + 1] = costLine
+                        if not gateOK and status and status ~= "" then
+                            lines[#lines + 1] = ""
+                            lines[#lines + 1] = status
+                        end
+                    end
+                    local fmt = key("tooltip_lily_aux_reactor_btn_ability", "%s")
+                    tip = string.format(fmt, table.concat(lines, "\n"))
                 end
             else
                 ab.bActive = false
@@ -1692,7 +1724,7 @@ local function reactor_click(systemBox, shift)
         state.rodTarget = 0
         state.scram = true
         state.scramHold = nil
-        Hyperspace.Sounds:PlaySoundMix("lily_aux_reactor_connect", -1, false)
+        mods.lilyinno.auxreactor.cue("connect")
         return Defines.Chain.CONTINUE
     end
 
@@ -1703,7 +1735,7 @@ local function reactor_click(systemBox, shift)
         local hb = tbl[hsKey]
         if hb and hb.bHover and hb.bActive then
             state.heatsinkConnected = (state._hsHover == "connect")
-            Hyperspace.Sounds:PlaySoundMix("lily_aux_reactor_connect", -1, false)
+            mods.lilyinno.auxreactor.cue("connect")
         end
         return Defines.Chain.CONTINUE
     end
@@ -1756,7 +1788,7 @@ script.on_internal_event(Defines.InternalEvents.ON_MOUSE_R_BUTTON_DOWN, function
     local cables = getCables(shipManager)
     if cables[mode] then
         cables[mode] = nil
-        Hyperspace.Sounds:PlaySoundMix("lily_aux_reactor_connect", -1, false)
+        mods.lilyinno.auxreactor.cue("connect")
     end
     state.cableSelectMode = nil
 end)
@@ -1857,7 +1889,7 @@ script.on_internal_event(Defines.InternalEvents.ON_MOUSE_L_BUTTON_DOWN, function
             end
 
             cables[cableIndex] = sys:GetRoomId()
-            Hyperspace.Sounds:PlaySoundMix("lily_aux_reactor_connect", -1, false)
+            mods.lilyinno.auxreactor.cue("connect")
             state.cableSelectMode = nil
         end
     end
@@ -2823,7 +2855,7 @@ local function ability_rad_burst(shipManager, state)
     -- the blue burst, not the orange one: orange is the meltdown, and the vent
     -- must not read as "the reactor just blew up"
     mods.lilyinno.auxreactor.spawnAnim("lily_aux_reactor_vent", shipManager, roomId)
-    Hyperspace.Sounds:PlaySoundMix("lily_aux_reactor_vent", -1, false)
+    mods.lilyinno.auxreactor.cue("vent")
 
     state.heat = math.max(0, heat * (1 - VENT_HEAT_SHED))
     state.fission = math.max(MIN_FISSION, fission * (1 - VENT_FISSION_CUT))
@@ -2863,7 +2895,7 @@ local function ability_nuke(shipManager, state)
     -- the player sees and hears the reactor die even though the missile is
     -- already in flight
     mods.lilyinno.auxreactor.spawnAnim("lily_aux_reactor_explosion", shipManager, reactor.roomId)
-    Hyperspace.Sounds:PlaySoundMix("lily_aux_reactor_scram", -1, false)
+    mods.lilyinno.auxreactor.cue("scram")
 
     -- the reactor is gone the moment it is fired
     if reactor then
@@ -2914,7 +2946,7 @@ local function ability_surge_start(shipManager, state)
     state.surgeFeed = {}
     -- the cables are locked for the duration: no re-plugging the feed mid-surge
     state.cableSelectMode = nil
-    Hyperspace.Sounds:PlaySoundMix("lily_aux_reactor_surge", -1, false)
+    mods.lilyinno.auxreactor.cue("surge")
     -- arcs at the reactor and at every room being overdriven: the discharge is
     -- visible on the receiving end, not just at the box doing it
     local reactor = shipManager:GetSystem(SYS_REACTOR)
@@ -2928,6 +2960,44 @@ local function ability_surge_start(shipManager, state)
     end
 end
 
+--- One-shot cue at the reactor's own volume.  Falls back to the file's level if
+--- the audio module is not loaded: a missing sound script must not silence the
+--- machine's cues.
+function mods.lilyinno.auxreactor.cue(suffix)
+    local audio = mods.lilyinno.auxreactorAudio
+    if audio and audio.play then
+        audio.play(suffix, false)
+    else
+        Hyperspace.Sounds:PlaySoundMix("lily_aux_" .. suffix, -1, false)
+    end
+end
+
+--- Ion lock of a given bar count that lasts a given total time.
+--- The engine spends one five-second bar per ion point, so `bars` bars would
+--- ordinarily run for 5 * bars seconds.  The discharge is meant to be a short,
+--- sharp weight, so each bar is given `seconds / bars` and the lock comes off
+--- after `seconds` in total -- two bars, five seconds, which the engine cannot
+--- express on its own.
+--- A table function, not a local: this chunk is at the 200-local ceiling.
+function mods.lilyinno.auxreactor.ionLock(shipManager, roomId, bars, seconds)
+    local systems = shipManager.vSystemList
+    if not systems or roomId < 0 then return end
+    for i = 0, systems:size() - 1 do
+        local sys = systems[i]
+        if sys and sys.roomId == roomId then
+            sys:LockSystem(bars)
+            local timer = sys.lockTimer
+            if timer and seconds then
+                local per = seconds / (bars > 0 and bars or 1)
+                local ok = pcall(function() timer:Start_Float(per) end)
+                if not ok then pcall(function() timer:Start(per) end) end
+                timer.currTime = 0
+            end
+            return
+        end
+    end
+end
+
 local function ability_surge_end(shipManager, state)
     -- The feed is cut: every system that was being overdriven takes the
     -- discharge.  Ion locks are room damage, so this hits the system even though
@@ -2936,18 +3006,11 @@ local function ability_surge_end(shipManager, state)
     for i = 1, 4 do
         local roomId = cables[i]
         if roomId and roomId >= 0 then
-            local dmg = Hyperspace.Damage()
-            dmg.iDamage = 0
-            dmg.iSystemDamage = 0
-            dmg.iPersDamage = 0
-            dmg.iIonDamage = SURGE_BOOST.ion
-            dmg.iStun = 0
-            dmg.fireChance = 0
-            dmg.breachChance = 0
-            shipManager:DamageArea(shipManager:GetRoomCenter(roomId), dmg, true)
+            mods.lilyinno.auxreactor.ionLock(shipManager, roomId,
+                SURGE_BOOST.ion, SURGE_ION_SECONDS)
         end
     end
-    Hyperspace.Sounds:PlaySoundMix("lily_aux_reactor_surge_down", -1, false)
+    mods.lilyinno.auxreactor.cue("surge_down")
     state.surgeCount = nil
     state.surgeFeed = nil
     state.abilityActive = nil
@@ -3078,7 +3141,7 @@ function mods.lilyinno.auxreactor.updateFx(shipManager, state, dt, heat, fission
         fx.rodT = (fx.rodT or 0.5) - dt
         if fx.rodT <= 0 then
             fx.rodT = rodSpeed > 25 and 0.65 or 1.2
-            Hyperspace.Sounds:PlaySoundMix("lily_aux_reactor_rod", -1, false)
+            mods.lilyinno.auxreactor.cue("rod")
         end
     else
         fx.rodT = nil
@@ -3180,7 +3243,7 @@ function mods.lilyinno.auxreactor.useAbility()
         local zone = getHeatZone(state.heat or 0)
         state.abilityStopZone = (zone.id >= 4) and 3 or 2
         state.abilityActive = "water"
-        Hyperspace.Sounds:PlaySoundMix("lily_aux_reactor_water", -1, false)
+        mods.lilyinno.auxreactor.cue("water")
         -- first plume now; updateFx keeps feeding the room while the dump runs
         local reactor = shipManager:GetSystem(SYS_REACTOR)
         if reactor then

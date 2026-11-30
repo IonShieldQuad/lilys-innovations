@@ -91,7 +91,11 @@
 <text name="tooltip_lily_aux_reactor_btn_auto">Auto mode: the reactor trims its own control rod to hold the heat setpoint. Yellow side tabs mean it is on.</text>
 <text name="tooltip_lily_aux_reactor_btn_scram">SCRAM: drives the control rod fully in at speed, holds it there for 5 seconds and turns auto mode off.</text>
 <text name="tooltip_lily_aux_reactor_btn_cable">Cable %s: click, then pick a system to route reactor power into it.</text>
-<text name="tooltip_lily_aux_reactor_btn_ability">Ability: %s. %s %s</text>
+<!-- the ability tooltip is four lines, assembled in Lua: name, description,
+     cooldown, and the reason the key is grey when there is one -->
+<text name="tooltip_lily_aux_reactor_btn_ability">%s</text>
+<text name="tooltip_lily_aux_reactor_ability_cd">Cooldown: %s s</text>
+<text name="tooltip_lily_aux_reactor_ability_cd_none">Cooldown: none.</text>
 <text name="tooltip_lily_aux_reactor_ability_ready">Ready</text>
 <text name="tooltip_lily_aux_reactor_ability_cooldown">Cooling down, %s s</text>
 <text name="tooltip_lily_aux_reactor_ability_active">Running, %s s left</text>
