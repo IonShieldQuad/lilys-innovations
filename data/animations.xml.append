@@ -29,13 +29,6 @@
 
 
 
-<animSheet name="lily_aux_reactor_nuke" w="32" h="80" fw="32" fh="80">projectiles_lily/aux_reactor_nuke.png</animSheet>
-<anim name="lily_aux_reactor_nuke">
-    <sheet>lily_aux_reactor_nuke</sheet>
-    <desc length="1" x="0" y="0"/>
-    <time>1</time>
-</anim>
-
 <animSheet name="lily_reactive_armor_proj" w="30" h="9" fw="30" fh="9">projectiles_lily/reactive_armor_proj.png</animSheet>
 <anim name="lily_reactive_armor_proj">
     <sheet>lily_reactive_armor_proj</sheet>
@@ -79,70 +72,70 @@
     <time>1.5</time>
 </anim>
 
-<animSheet name="lily_chaoticcombatstimulant_buff" w="352" h="32" fw="32" fh="33">people_lily/lily_infusion_chaoticcombatstimulant_buff.png</animSheet>
+<animSheet name="lily_chaoticcombatstimulant_buff" w="352" h="32" fw="32" fh="32">people_lily/lily_infusion_chaoticcombatstimulant_buff.png</animSheet>
 <anim name="lily_chaoticcombatstimulant_buff">
     <sheet>lily_chaoticcombatstimulant_buff</sheet>
     <desc length="11" x="0" y="0"/>
     <time>1.0</time>
 </anim>
 
-<animSheet name="lily_chaoticfireborne_buff" w="352" h="32" fw="32" fh="33">people_lily/lily_infusion_chaoticfireborne_buff.png</animSheet>
+<animSheet name="lily_chaoticfireborne_buff" w="352" h="32" fw="32" fh="32">people_lily/lily_infusion_chaoticfireborne_buff.png</animSheet>
 <anim name="lily_chaoticfireborne_buff">
     <sheet>lily_chaoticfireborne_buff</sheet>
     <desc length="11" x="0" y="0"/>
     <time>1.0</time>
 </anim>
 
-<animSheet name="lily_chaoticgaseous_buff" w="352" h="32" fw="32" fh="33">people_lily/lily_infusion_chaoticgaseous_buff.png</animSheet>
+<animSheet name="lily_chaoticgaseous_buff" w="352" h="32" fw="32" fh="32">people_lily/lily_infusion_chaoticgaseous_buff.png</animSheet>
 <anim name="lily_chaoticgaseous_buff">
     <sheet>lily_chaoticgaseous_buff</sheet>
     <desc length="11" x="0" y="0"/>
     <time>1.0</time>
 </anim>
 
-<animSheet name="lily_chaoticphoenix_buff" w="352" h="32" fw="32" fh="33">people_lily/lily_infusion_chaoticphoenix_buff.png</animSheet>
+<animSheet name="lily_chaoticphoenix_buff" w="352" h="32" fw="32" fh="32">people_lily/lily_infusion_chaoticphoenix_buff.png</animSheet>
 <anim name="lily_chaoticphoenix_buff">
     <sheet>lily_chaoticphoenix_buff</sheet>
     <desc length="11" x="0" y="0"/>
     <time>1.0</time>
 </anim>
 
-<animSheet name="lily_chaoticreconstitution_buff" w="352" h="32" fw="32" fh="33">people_lily/lily_infusion_chaoticreconstitution_buff.png</animSheet>
+<animSheet name="lily_chaoticreconstitution_buff" w="352" h="32" fw="32" fh="32">people_lily/lily_infusion_chaoticreconstitution_buff.png</animSheet>
 <anim name="lily_chaoticreconstitution_buff">
     <sheet>lily_chaoticreconstitution_buff</sheet>
     <desc length="11" x="0" y="0"/>
     <time>1.0</time>
 </anim>
 
-<animSheet name="lily_combatstimulant_buff" w="352" h="32" fw="32" fh="33">people_lily/lily_infusion_combatstimulant_buff.png</animSheet>
+<animSheet name="lily_combatstimulant_buff" w="352" h="32" fw="32" fh="32">people_lily/lily_infusion_combatstimulant_buff.png</animSheet>
 <anim name="lily_combatstimulant_buff">
     <sheet>lily_combatstimulant_buff</sheet>
     <desc length="11" x="0" y="0"/>
     <time>1.0</time>
 </anim>
 
-<animSheet name="lily_fireborne_buff" w="352" h="32" fw="32" fh="33">people_lily/lily_infusion_fireborne_buff.png</animSheet>
+<animSheet name="lily_fireborne_buff" w="352" h="32" fw="32" fh="32">people_lily/lily_infusion_fireborne_buff.png</animSheet>
 <anim name="lily_fireborne_buff">
     <sheet>lily_fireborne_buff</sheet>
     <desc length="11" x="0" y="0"/>
     <time>1.0</time>
 </anim>
 
-<animSheet name="lily_gaseous_buff" w="352" h="32" fw="32" fh="33">people_lily/lily_infusion_gaseous_buff.png</animSheet>
+<animSheet name="lily_gaseous_buff" w="352" h="32" fw="32" fh="32">people_lily/lily_infusion_gaseous_buff.png</animSheet>
 <anim name="lily_gaseous_buff">
     <sheet>lily_gaseous_buff</sheet>
     <desc length="11" x="0" y="0"/>
     <time>1.0</time>
 </anim>
 
-<animSheet name="lily_reconstitution_buff" w="352" h="32" fw="32" fh="33">people_lily/lily_infusion_reconstitution_buff.png</animSheet>
+<animSheet name="lily_reconstitution_buff" w="352" h="32" fw="32" fh="32">people_lily/lily_infusion_reconstitution_buff.png</animSheet>
 <anim name="lily_reconstitution_buff">
     <sheet>lily_reconstitution_buff</sheet>
     <desc length="11" x="0" y="0"/>
     <time>1.0</time>
 </anim>
 
-<animSheet name="lily_phoenix_buff" w="352" h="32" fw="32" fh="33">people_lily/lily_infusion_phoenix_buff.png</animSheet>
+<animSheet name="lily_phoenix_buff" w="352" h="32" fw="32" fh="32">people_lily/lily_infusion_phoenix_buff.png</animSheet>
 <anim name="lily_phoenix_buff">
     <sheet>lily_phoenix_buff</sheet>
     <desc length="11" x="0" y="0"/>
@@ -210,6 +203,29 @@
     <sheet>lily_aux_reactor_explosion</sheet>
     <desc length="11" x="0" y="0"/>
     <time>0.8</time>
+</anim>
+
+<!-- the vendored blue burst, used at its authored size: rad vents a ring over the
+     reactor and its neighbours, which is what the 315 px frame already covers -->
+<animSheet name="lily_aux_reactor_vent" w="3465" h="315" fw="315" fh="315">misc/lily_compact_reactor_supercritical_explosion_blue.png</animSheet>
+<anim name="lily_aux_reactor_vent">
+    <sheet>lily_aux_reactor_vent</sheet>
+    <desc length="11" x="0" y="0"/>
+    <time>0.8</time>
+</anim>
+
+<animSheet name="lily_aux_reactor_steam" w="768" h="128" fw="96" fh="128">effects_lily/aux_reactor_steam.png</animSheet>
+<anim name="lily_aux_reactor_steam">
+    <sheet>lily_aux_reactor_steam</sheet>
+    <desc length="8" x="0" y="0"/>
+    <time>1.4</time>
+</anim>
+
+<animSheet name="lily_aux_reactor_arc" w="768" h="128" fw="128" fh="128">effects_lily/aux_reactor_arc.png</animSheet>
+<anim name="lily_aux_reactor_arc">
+    <sheet>lily_aux_reactor_arc</sheet>
+    <desc length="6" x="0" y="0"/>
+    <time>0.45</time>
 </anim>
 
 </FTL>

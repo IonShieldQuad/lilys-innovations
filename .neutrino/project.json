@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "writtenBy": "B-1.1.0",
+  "baseMods": [
+    {"path": "../../SteamLibrary/steamapps/common/FTL Faster Than Light/ftlman/mods/Multiverse 5.5 - Assets (Patch above Data).zip"},
+    {"path": "../../SteamLibrary/steamapps/common/FTL Faster Than Light/ftlman/mods/Multiverse 5.5.1 - Data.zip"}
+  ]
+}

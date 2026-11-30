@@ -38,4 +38,18 @@
 
 <lily_aux_reactor_connect volume="3">effects_lily/aux_reactor_connect.wav</lily_aux_reactor_connect>
 <lily_aux_reactor_shockwave volume="5">effects_lily/shockwave.wav</lily_aux_reactor_shockwave>
+
+<!-- Ambient and effect set.  Every one of these is a one-shot the ship loop
+     retriggers; nothing in the engine loops, so a paused game or a destroyed
+     system cannot leave a sound running.  The bed files are mastered quiet on
+     purpose (see tools/gen_reactor_audio.py). -->
+<lily_aux_reactor_idle volume="3">effects_lily/aux_reactor_idle.wav</lily_aux_reactor_idle>
+<lily_aux_reactor_idle_hot volume="3">effects_lily/aux_reactor_idle_hot.wav</lily_aux_reactor_idle_hot>
+<lily_aux_reactor_alarm volume="4">effects_lily/aux_reactor_alarm.wav</lily_aux_reactor_alarm>
+<lily_aux_reactor_rod volume="2">effects_lily/aux_reactor_rod.wav</lily_aux_reactor_rod>
+<lily_aux_reactor_scram volume="4">effects_lily/aux_reactor_scram.wav</lily_aux_reactor_scram>
+<lily_aux_reactor_water volume="3">effects_lily/aux_reactor_water.wav</lily_aux_reactor_water>
+<lily_aux_reactor_vent volume="4">effects_lily/aux_reactor_vent.wav</lily_aux_reactor_vent>
+<lily_aux_reactor_surge volume="3">effects_lily/aux_reactor_surge.wav</lily_aux_reactor_surge>
+<lily_aux_reactor_surge_down volume="3">effects_lily/aux_reactor_surge_down.wav</lily_aux_reactor_surge_down>
 </FTL>

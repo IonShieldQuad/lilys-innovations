@@ -1,1 +1,6 @@
 .kunsdd
+tools/audition/
+tools/audition_layers/
+tools/audition_refs/
+luac.out
+.neutrino/cache/

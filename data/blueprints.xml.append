@@ -1475,7 +1475,7 @@ Core overclock and Parallel processing are mutually exclusive
 
 
 <weaponBlueprint name="LILY_AUX_REACTOR_NUKE">
-    <type>MISSILE</type>
+    <type>MISSILES</type>
     <flavorType>Physical Projectile Blast</flavorType>
     <title>Ejected Core</title>
     <short>Ejected Core</short>
@@ -1492,12 +1492,12 @@ Core overclock and Parallel processing are mutually exclusive
     <speed>60</speed>
     <rarity>0</rarity>
     <missiles>0</missiles>
-    <image>lily_aux_reactor_nuke</image>
+    <image>missile_3</image>
     <launchSounds>
         <sound>flak</sound>
     </launchSounds>
     <hitShipSounds>
-        <sound>explosion_large1</sound>
+        <sound>explosion_large</sound>
     </hitShipSounds>
     <weaponArt>shotgun_3</weaponArt>
 </weaponBlueprint>
@@ -1562,8 +1562,8 @@ Core overclock and Parallel processing are mutually exclusive
     <tooltip>000</tooltip>
     <radius>30</radius>
     <damage>1</damage>
-    <noPersDamage/>
-    <noSysDamage/>
+    <noPersDamage>true</noPersDamage>
+    <noSysDamage>true</noSysDamage>
     <spin>0</spin>
     <shots>1</shots>
     <sp>0</sp>
