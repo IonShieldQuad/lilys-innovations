@@ -1,0 +1,347 @@
+{
+ "scale_db": -3.414440565502428,
+ "stems": {
+  "core": [
+   {
+    "name": "core_0",
+    "level_db": -31.41,
+    "damage": 0
+   },
+   {
+    "name": "core_0_d1",
+    "level_db": -29.91,
+    "damage": 1
+   },
+   {
+    "name": "core_0_d2",
+    "level_db": -28.41,
+    "damage": 2
+   },
+   {
+    "name": "core_0_d3",
+    "level_db": -26.91,
+    "damage": 3
+   },
+   {
+    "name": "core_1",
+    "level_db": -29.7,
+    "damage": 0
+   },
+   {
+    "name": "core_1_d1",
+    "level_db": -28.2,
+    "damage": 1
+   },
+   {
+    "name": "core_1_d2",
+    "level_db": -26.7,
+    "damage": 2
+   },
+   {
+    "name": "core_1_d3",
+    "level_db": -25.2,
+    "damage": 3
+   },
+   {
+    "name": "core_2",
+    "level_db": -27.99,
+    "damage": 0
+   },
+   {
+    "name": "core_2_d1",
+    "level_db": -26.49,
+    "damage": 1
+   },
+   {
+    "name": "core_2_d2",
+    "level_db": -24.99,
+    "damage": 2
+   },
+   {
+    "name": "core_2_d3",
+    "level_db": -23.49,
+    "damage": 3
+   },
+   {
+    "name": "core_3",
+    "level_db": -26.27,
+    "damage": 0
+   },
+   {
+    "name": "core_3_d1",
+    "level_db": -24.77,
+    "damage": 1
+   },
+   {
+    "name": "core_3_d2",
+    "level_db": -23.27,
+    "damage": 2
+   },
+   {
+    "name": "core_3_d3",
+    "level_db": -21.77,
+    "damage": 3
+   },
+   {
+    "name": "core_4",
+    "level_db": -24.56,
+    "damage": 0
+   },
+   {
+    "name": "core_4_d1",
+    "level_db": -23.06,
+    "damage": 1
+   },
+   {
+    "name": "core_4_d2",
+    "level_db": -21.56,
+    "damage": 2
+   },
+   {
+    "name": "core_4_d3",
+    "level_db": -20.06,
+    "damage": 3
+   },
+   {
+    "name": "core_5",
+    "level_db": -22.84,
+    "damage": 0
+   },
+   {
+    "name": "core_5_d1",
+    "level_db": -21.34,
+    "damage": 1
+   },
+   {
+    "name": "core_5_d2",
+    "level_db": -19.84,
+    "damage": 2
+   },
+   {
+    "name": "core_5_d3",
+    "level_db": -18.34,
+    "damage": 3
+   },
+   {
+    "name": "core_6",
+    "level_db": -21.13,
+    "damage": 0
+   },
+   {
+    "name": "core_6_d1",
+    "level_db": -19.63,
+    "damage": 1
+   },
+   {
+    "name": "core_6_d2",
+    "level_db": -18.13,
+    "damage": 2
+   },
+   {
+    "name": "core_6_d3",
+    "level_db": -16.63,
+    "damage": 3
+   },
+   {
+    "name": "core_7",
+    "level_db": -19.41,
+    "damage": 0
+   },
+   {
+    "name": "core_7_d1",
+    "level_db": -17.91,
+    "damage": 1
+   },
+   {
+    "name": "core_7_d2",
+    "level_db": -16.41,
+    "damage": 2
+   },
+   {
+    "name": "core_7_d3",
+    "level_db": -14.91,
+    "damage": 3
+   }
+  ],
+  "mains": [
+   {
+    "name": "mains_0",
+    "level_db": -33.41,
+    "damage": 0
+   },
+   {
+    "name": "mains_0_d1",
+    "level_db": -31.91,
+    "damage": 1
+   },
+   {
+    "name": "mains_0_d2",
+    "level_db": -30.41,
+    "damage": 2
+   },
+   {
+    "name": "mains_0_d3",
+    "level_db": -28.91,
+    "damage": 3
+   },
+   {
+    "name": "mains_1",
+    "level_db": -29.41,
+    "damage": 0
+   },
+   {
+    "name": "mains_1_d1",
+    "level_db": -27.91,
+    "damage": 1
+   },
+   {
+    "name": "mains_1_d2",
+    "level_db": -26.41,
+    "damage": 2
+   },
+   {
+    "name": "mains_1_d3",
+    "level_db": -24.91,
+    "damage": 3
+   },
+   {
+    "name": "mains_2",
+    "level_db": -25.41,
+    "damage": 0
+   },
+   {
+    "name": "mains_2_d1",
+    "level_db": -23.91,
+    "damage": 1
+   },
+   {
+    "name": "mains_2_d2",
+    "level_db": -22.41,
+    "damage": 2
+   },
+   {
+    "name": "mains_2_d3",
+    "level_db": -20.91,
+    "damage": 3
+   },
+   {
+    "name": "mains_3",
+    "level_db": -21.41,
+    "damage": 0
+   },
+   {
+    "name": "mains_3_d1",
+    "level_db": -19.91,
+    "damage": 1
+   },
+   {
+    "name": "mains_3_d2",
+    "level_db": -18.41,
+    "damage": 2
+   },
+   {
+    "name": "mains_3_d3",
+    "level_db": -16.91,
+    "damage": 3
+   },
+   {
+    "name": "mains_4",
+    "level_db": -17.41,
+    "damage": 0
+   },
+   {
+    "name": "mains_4_d1",
+    "level_db": -15.91,
+    "damage": 1
+   },
+   {
+    "name": "mains_4_d2",
+    "level_db": -14.41,
+    "damage": 2
+   },
+   {
+    "name": "mains_4_d3",
+    "level_db": -12.91,
+    "damage": 3
+   }
+  ],
+  "flow": [
+   {
+    "name": "flow_0",
+    "level_db": -33.81,
+    "damage": 0
+   },
+   {
+    "name": "flow_1",
+    "level_db": -30.21,
+    "damage": 0
+   },
+   {
+    "name": "flow_2",
+    "level_db": -26.61,
+    "damage": 0
+   },
+   {
+    "name": "flow_3",
+    "level_db": -23.01,
+    "damage": 0
+   },
+   {
+    "name": "flow_4",
+    "level_db": -19.41,
+    "damage": 0
+   }
+  ],
+  "pump": [
+   {
+    "name": "pump_0",
+    "level_db": -29.81,
+    "damage": 0
+   },
+   {
+    "name": "pump_1",
+    "level_db": -27.71,
+    "damage": 0
+   },
+   {
+    "name": "pump_2",
+    "level_db": -25.61,
+    "damage": 0
+   },
+   {
+    "name": "pump_3",
+    "level_db": -23.51,
+    "damage": 0
+   },
+   {
+    "name": "pump_4",
+    "level_db": -21.41,
+    "damage": 0
+   }
+  ],
+  "strain": [
+   {
+    "name": "strain_0",
+    "level_db": -43.64,
+    "damage": 0
+   },
+   {
+    "name": "strain_1",
+    "level_db": -27.98,
+    "damage": 0
+   },
+   {
+    "name": "strain_2",
+    "level_db": -18.13,
+    "damage": 0
+   }
+  ]
+ },
+ "cues": {
+  "geiger_tick": "geiger_tick",
+  "geiger_harsh": "geiger_harsh",
+  "breach": "breach",
+  "warn": "warn",
+  "crit": "crit"
+ }
+}

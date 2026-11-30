@@ -13,6 +13,7 @@
 	<mod-append:script>data/scripts_lily/lily_system_bracers.lua</mod-append:script>
 	<mod-append:script>data/scripts_lily/lily_fiber_liner.lua</mod-append:script>
 	<mod-append:script>data/scripts_lily/lily_aux_reactor.lua</mod-append:script>
+	<mod-append:script>data/scripts_lily/lily_aux_reactor_audio.lua</mod-append:script>
 	<mod-append:script>data/scripts_lily/lily_innovation_augments.lua</mod-append:script>
 	<mod-append:script>data/scripts_lily/lily_innovation_events.lua</mod-append:script>
 	<mod-append:script>data/scripts_lily/lily_extra_slots.lua</mod-append:script>

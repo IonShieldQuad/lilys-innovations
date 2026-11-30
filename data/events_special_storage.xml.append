@@ -4487,6 +4487,19 @@ Incompatible with battery performance upgrades.]</text>
         </event>
     </mod-append:choice>
 
+    <mod-append:choice req="lily_aux_reactor_sounds_disabled" lvl="0" max_lvl="0" blue="false">
+        <text>Disable aux. reactor sounds.</text>
+        <event>
+            <metaVariable name="lily_aux_reactor_sounds_disabled" op="set" value="1"/>
+        </event>
+    </mod-append:choice>
+    <mod-append:choice req="lily_aux_reactor_sounds_disabled" lvl="1" blue="false">
+        <text>Enable aux. reactor sounds.</text>
+        <event>
+            <metaVariable name="lily_aux_reactor_sounds_disabled" op="set" value="0"/>
+        </event>
+    </mod-append:choice>
+
 
 </mod:findName>
 

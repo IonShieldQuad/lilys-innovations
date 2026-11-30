@@ -149,10 +149,11 @@ local AB_COOLDOWN      = { water = 8, rad = 25, surge = 30, nuke = 0 }
 local WATER_DUMP_RATE  = 6.0      -- water units/s burned while dumping
 local WATER_DUMP_HEAT  = 26.0     -- heat/s removed per unit burned, before scaling
 local WATER_DUMP_FLOOR = 0.10     -- must stop with 10% of the tank left
-local VENT_MIN_FISSION = 0.25     -- share of the safe limit needed to vent
+local VENT_MIN_FISSION = 0.01     -- share of the safe limit needed to vent:
+                                  -- a core this cold cannot push anything out
 local VENT_HEAT_SHED   = 0.12     -- share of current heat dumped instantly
 local VENT_FISSION_CUT = 0.30     -- share of current fission burned off
-local SURGE_DURATION   = 8.0
+local SURGE_DURATION   = 20.0    -- a surge is a commitment, not a tap
 local SURGE_STAB_COST  = 0.35     -- stability %/s while surging
 local SURGE_POWER      = 1        -- extra power per connected system
 local NUKE_MIN_FISSION = 1.0      -- share of the safe limit needed to eject
@@ -176,6 +177,16 @@ local SURGE_BOOST = {
 local STABILITY_MAX              = 100
 local STABILITY_HEAT_DRAIN       = 6.0
 local STABILITY_FISSION_DRAIN    = 0.5
+
+-- The sound module is its own file (this chunk is at the 200-local ceiling) and
+-- must quantise the same quantities this one computes, so the units it needs
+-- are published here instead of being copied there.
+mods.lilyinno.auxreactor.constants = {
+    FISSION_DANGER = FISSION_DANGER,
+    STABILITY_MAX = STABILITY_MAX,
+    MAX_WATER = MAX_WATER,
+    STALL_TEMP = STALL_TEMP,
+}
 local STABILITY_ROD_SHOCK_THRESH = 40
 local STABILITY_ROD_SHOCK_DRAIN  = 0.1
 local STABILITY_DAMAGE_DRAIN     = 15
@@ -1371,13 +1382,41 @@ local function render_reactor_box(systemBox)
         end
     end
 
+    -- The key greys for the same reason the press would fail, and the tooltip
+    -- says which one: "Ready" on a key that cannot be pressed is a lie the
+    -- player has no way to argue with.
+    local WHY_SLUG = {
+        ["locked"] = "locked", ["cooldown"] = "cooldown",
+        ["water low"] = "water", ["too cold"] = "cold",
+        ["fission low"] = "fission", ["no output"] = "output",
+        ["no cables"] = "cables", ["not critical"] = "critical",
+    }
+
+    local function why_text(why)
+        local slug = WHY_SLUG[why] or "locked"
+        if why and why:sub(1, 11) == "needs level" then slug = "level" end
+        local key = "tooltip_lily_aux_reactor_why_" .. slug
+        local text = Hyperspace.Text:GetText(key)
+        if not text or text == "" or text == key then
+            text = Hyperspace.Text:GetText("tooltip_lily_aux_reactor_why_locked")
+        end
+        if slug == "level" then text = string.format(text, NUKE_MIN_LEVEL) end
+        return text
+    end
+
     for _, icon in ipairs(ABILITY_KEYS) do
         local ab = tbl["abilityBtn_" .. icon .. "_n"]
         if ab then
             if icon == ability then
-                -- greyed while the ability is on cooldown, or none is fitted
+                -- greyed while the ability is on cooldown, none is fitted, or
+                -- the gate itself would refuse the press
                 local cd = (state.abilityCooldowns or {})[icon] or 0
-                ab.bActive = canActivate and not scram and cd <= 0 and icon ~= "locked"
+                local gateOK, gateWhy = true, nil
+                if canActivate and not scram and cd <= 0 and icon ~= "locked" then
+                    gateOK, gateWhy = mods.lilyinno.auxreactor.abilityGate(icon, shipManager, state)
+                end
+                if icon == "locked" then gateOK, gateWhy = false, "locked" end
+                ab.bActive = canActivate and not scram and cd <= 0 and gateOK
                 ab:OnRender()
                 -- meter under the key, the way cloaking draws its own: amber fills
                 -- back up through a cooldown, cyan drains through a duration
@@ -1417,13 +1456,24 @@ local function render_reactor_box(systemBox)
                     elseif cd > 0 then
                         status = string.format(Hyperspace.Text:GetText(
                             "tooltip_lily_aux_reactor_ability_cooldown"), math.ceil(cd))
+                    elseif not gateOK then
+                        status = why_text(gateWhy)
                     else
                         status = Hyperspace.Text:GetText(
                             "tooltip_lily_aux_reactor_ability_ready")
                     end
+                    local nameKey = "tooltip_lily_aux_reactor_abname_" .. icon
+                    local descKey = "tooltip_lily_aux_reactor_abdesc_" .. icon
+                    local title = Hyperspace.Text:GetText(nameKey)
+                    if not title or title == "" or title == nameKey then title = icon end
+                    local desc = Hyperspace.Text:GetText(descKey)
+                    if not desc or desc == descKey then desc = "" end
+                    if icon == "surge" and desc ~= "" then
+                        desc = string.format(desc, SURGE_DURATION)
+                    end
                     tip = string.format(
                         Hyperspace.Text:GetText("tooltip_lily_aux_reactor_btn_ability"),
-                        ability, status)
+                        title, status, desc)
                 end
             else
                 ab.bActive = false
@@ -2709,6 +2759,10 @@ local function ability_gate(name, shipManager, state)
     return true
 end
 
+-- the panel runs above this block, so the check is reached through the module
+-- table: the key greys for the same reasons the press would fail
+mods.lilyinno.auxreactor.abilityGate = ability_gate
+
 --- Radiation vent: a blue AoE burst around the reactor that hurts crew (enemy
 --- boarders included), never rooms, and dumps heat and fission.
 local function ability_rad_burst(shipManager, state)
@@ -2718,11 +2772,16 @@ local function ability_rad_burst(shipManager, state)
     if not reactor then return end
     local roomId = reactor.roomId
 
-    local scale = clamp(fission / (4 * FISSION_DANGER), 0.25, 2.0)
-    local crewDmg = math.floor(6 * scale)
+    -- Fission spans 0.01x to 100x of the danger limit, so the dose is read off a
+    -- log ladder: 4 persDamage in the reactor room at exactly 1x (60 HP of a
+    -- 100 HP crewman), 2 in the ring around it, 1 one deck further out.  Below
+    -- 1x it falls away and above 1x it climbs; the floor is 1, because a
+    -- persDamage under 1 is nothing at all -- the game spends it in 15 HP steps.
+    local lox = clamp(math.log(clamp(fission, FISSION_DANGER * 0.01, FISSION_DANGER * 100) / FISSION_DANGER) / math.log(10), -2.0, 2.0)
+    local crewDmg = clamp(math.floor(4.0 * (10 ^ (0.35 * lox)) + 0.5), 1, 15)
     local ion = 0
     if fission >= 4 * FISSION_DANGER then
-        ion = math.floor(2 * scale)
+        ion = clamp(math.floor(2.0 * (10 ^ (0.35 * lox)) + 0.5), 1, 6)
     end
 
     local hit = { [roomId] = true }
@@ -2741,7 +2800,7 @@ local function ability_rad_burst(shipManager, state)
         dmg = Hyperspace.Damage()
         dmg.iDamage = 0
         dmg.iSystemDamage = 0
-        dmg.iPersDamage = math.ceil(crewDmg * 0.6)
+        dmg.iPersDamage = math.max(1, math.floor(crewDmg * 0.6 + 0.5))
         dmg.iIonDamage = ion
         dmg.iStun = 4
         shipManager:DamageArea(shipManager:GetRoomCenter(adjRoomId), dmg, true)
@@ -2754,7 +2813,7 @@ local function ability_rad_burst(shipManager, state)
                 dmg = Hyperspace.Damage()
                 dmg.iDamage = 0
                 dmg.iSystemDamage = 0
-                dmg.iPersDamage = math.ceil(crewDmg * 0.3)
+                dmg.iPersDamage = math.max(1, math.floor(crewDmg * 0.3 + 0.5))
                 dmg.iIonDamage = ion
                 shipManager:DamageArea(shipManager:GetRoomCenter(r2id), dmg, true)
             end
@@ -2943,17 +3002,15 @@ script.on_internal_event(Defines.InternalEvents.GET_DODGE_FACTOR,
 -- AUDIO AND REPEATING EFFECTS
 -- ============================================================
 
---- The reactor's voice, and the effects that keep spawning while an ability runs.
---- Called from the ship loop every tick, so everything here is a one-shot on a
---- cadence: nothing loops, and a paused game, a destroyed system or a dead ship
---- simply stops retriggering.  Cadence and level are the design levers:
----   nominal    one soft pulse every 4.2 s, under the music (the bed is mastered
----              at -20 dBFS precisely so it can be ignored)
----   heating    same pulse, tighter and with coolant hiss (idle_hot)
----   warning+   the alarm, on entry and then every 2.6 s (1.6 s in meltdown)
----   rod drive  a servo whirr while the rod is travelling, gated on speed so a
----              rod held still is silent
---- The rule all of this follows: the player should be able to forget the reactor
+--- The effects that keep spawning while an ability runs, the rod servo, the
+--- dry-loop warning, and the hand-off to the sound bed.
+--- The bed itself lives in lily_aux_reactor_audio.lua: five continuous layers
+--- on a 4 s cycle, and it owns everything about them (which rung, which
+--- cadence, when the alarms fire).  What stays here is what needs the reactor's
+--- own physics: the servo gates on rod speed, the dry loop gates on the tank,
+--- and each of these is a one-shot on a cadence, so a paused game, a dead core
+--- or a destroyed ship simply stops retriggering.
+--- The rule all of it follows: the player should be able to forget the reactor
 --- exists while it is healthy, and cannot while it is not.
 function mods.lilyinno.auxreactor.updateFx(shipManager, state, dt, heat, fission)
     if not shipManager or shipManager.iShipId ~= 0 then return end
@@ -2991,37 +3048,31 @@ function mods.lilyinno.auxreactor.updateFx(shipManager, state, dt, heat, fission
     end
 
     if not alive then
-        fx.idleT, fx.alarmT, fx.rodT, fx.dryT, fx.alarmZone = nil, nil, nil, nil, nil
+        fx.rodT, fx.dryT = nil, nil
+        if mods.lilyinno.auxreactorAudio then
+            mods.lilyinno.auxreactorAudio.stop(state)
+        end
         return
     end
 
     local zoneId = getHeatZone(heat or 0).id or 0
 
-    -- ---- 1. the bed ----
-    fx.idleT = (fx.idleT or 0) - dt
-    if fx.idleT <= 0 then
-        fx.idleT = zoneId >= 4 and (3.0 - 0.35 * (zoneId - 4)) or 4.2
-        local name = zoneId >= 2 and "lily_aux_reactor_idle_hot" or "lily_aux_reactor_idle"
-        Hyperspace.Sounds:PlaySoundMix(name, -1, false)
+    -- ---- 1. the bed, the counters and the alarms ----
+    -- (five layers on one 4 s cycle; the module owns the cadences and the mute)
+    -- guarded: a missing sound script must cost the bed, not the ship loop
+    local audio = mods.lilyinno.auxreactorAudio
+    if audio then
+        audio.update(state, dt, {
+            pwr = reactor.powerState.first or 0,
+            maxPwr = reactor.powerState.second or 0,
+            health = reactor.healthState.first or 0,
+            maxHealth = reactor.healthState.second or 0,
+            heat = heat or 0,
+            zone = zoneId,
+        })
     end
 
-    -- ---- 2. alarm: only in the two danger bands and while destabilised ----
-    if zoneId >= 5 or state.destabilized then
-        if fx.alarmZone ~= zoneId then
-            fx.alarmZone = zoneId
-            fx.alarmT = 0                  -- first chime the moment it enters
-        else
-            fx.alarmT = (fx.alarmT or 0) - dt
-        end
-        if fx.alarmT <= 0 then
-            fx.alarmT = zoneId >= 6 and 1.6 or 2.6
-            Hyperspace.Sounds:PlaySoundMix("lily_aux_reactor_alarm", -1, false)
-        end
-    else
-        fx.alarmZone, fx.alarmT = nil, nil
-    end
-
-    -- ---- 3. rod drive servo ----
+    -- ---- 2. rod drive servo ----
     local rodSpeed = math.abs(state.rodSpeed or 0)
     if rodSpeed > 6 then
         fx.rodT = (fx.rodT or 0.5) - dt
@@ -3033,7 +3084,7 @@ function mods.lilyinno.auxreactor.updateFx(shipManager, state, dt, heat, fission
         fx.rodT = nil
     end
 
-    -- ---- 4. coolant running dry: the one failure the panel does not announce ----
+    -- ---- 3. coolant running dry: the one failure the panel does not announce ----
     if (state.water or 0) < MAX_WATER * 0.1 and zoneId >= 2 then
         fx.dryT = (fx.dryT or 0) - dt
         if fx.dryT <= 0 then
