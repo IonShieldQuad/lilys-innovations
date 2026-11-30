@@ -4548,51 +4548,51 @@ Incompatible with battery performance upgrades.]</text>
 <event name="LILY_AUX_REACTOR_VOLUME">
     <text>How loud should the auxiliary reactor run? Ten is the level the machine was mastered to, eleven sits a tenth above it, and zero silences it entirely.</text>
     <choice blue="false"><text>0 - silent.</text><event>
-        <metaVariable name="lily_aux_reactor_volume" op="set" value="0"/>
+        <metaVariable name="lily_aux_reactor_volume" op="set" val="0"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>1.</text><event>
-        <metaVariable name="lily_aux_reactor_volume" op="set" value="1"/>
+        <metaVariable name="lily_aux_reactor_volume" op="set" val="1"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>2.</text><event>
-        <metaVariable name="lily_aux_reactor_volume" op="set" value="2"/>
+        <metaVariable name="lily_aux_reactor_volume" op="set" val="2"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>3.</text><event>
-        <metaVariable name="lily_aux_reactor_volume" op="set" value="3"/>
+        <metaVariable name="lily_aux_reactor_volume" op="set" val="3"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>4.</text><event>
-        <metaVariable name="lily_aux_reactor_volume" op="set" value="4"/>
+        <metaVariable name="lily_aux_reactor_volume" op="set" val="4"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>5.</text><event>
-        <metaVariable name="lily_aux_reactor_volume" op="set" value="5"/>
+        <metaVariable name="lily_aux_reactor_volume" op="set" val="5"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>6.</text><event>
-        <metaVariable name="lily_aux_reactor_volume" op="set" value="6"/>
+        <metaVariable name="lily_aux_reactor_volume" op="set" val="6"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>7.</text><event>
-        <metaVariable name="lily_aux_reactor_volume" op="set" value="7"/>
+        <metaVariable name="lily_aux_reactor_volume" op="set" val="7"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>8.</text><event>
-        <metaVariable name="lily_aux_reactor_volume" op="set" value="8"/>
+        <metaVariable name="lily_aux_reactor_volume" op="set" val="8"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>9.</text><event>
-        <metaVariable name="lily_aux_reactor_volume" op="set" value="9"/>
+        <metaVariable name="lily_aux_reactor_volume" op="set" val="9"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>10 - the mastered level (default).</text><event>
-        <metaVariable name="lily_aux_reactor_volume" op="set" value="10"/>
+        <metaVariable name="lily_aux_reactor_volume" op="set" val="10"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>11 - a tenth above mastered.</text><event>
-        <metaVariable name="lily_aux_reactor_volume" op="set" value="11"/>
+        <metaVariable name="lily_aux_reactor_volume" op="set" val="11"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice><text>Never mind.</text><event load="COMBAT_CHECK_TOGGLE"/></choice>
