@@ -328,6 +328,9 @@ local oscPhase = 0
 -- Nuke shot in flight, and the blast it left queued: both are touched from the
 -- ship loop, so they have to be declared above it
 local pendingNuke = nil
+-- how long to wait for an impact event before landing the warhead anyway: a
+-- missile crosses the screen in about a second, so 1.6 s is arrival plus slack
+local NUKE_FLIGHT_MAX = 1.6
 local pendingBlast = nil
 
 -- Explosion animation tracking
@@ -1254,7 +1257,10 @@ local function render_reactor_box(systemBox)
 
     -- 5. power bar: dim ghost = potential, bright = routed power
     Graphics.CSurface.GL_RenderPrimitive(P.powerOff)
-    local powerSegments = 24
+    -- The bar is scaled to this plant's own ceiling, not to a fixed 24: at the
+    -- top upgrade level nominal output alone is 32, and a fixed scale clipped
+    -- the bar while the tooltip still read "/32" -- the glitch she saw.
+    local powerSegments = math.max(24, (state.nominalOutput or 0) * 1.5)
     local potentialOutput = state.potentialOutput or 0
     local actualOutput = state.output or 0
     local powerTop = U.REACTOR_Y + U.BAR_POWER_Y - shift + U.BAR_POWER_H
@@ -2239,10 +2245,16 @@ local function reactor_ship_loop(shipManager)
     mods.lilyinno.auxreactor.updateFx(shipManager, state, dt, heat, fission)
     if pendingNuke then
         pendingNuke.t = (pendingNuke.t or 0) + dt
-        if pendingNuke.t > 15 then
-            pendingNuke = nil                                 -- shot missed or died
+        -- The impact hooks are the precise path; this is the guarantee.  A
+        -- warhead that reaches the target without raising a hit event -- which
+        -- is what has been happening, 1 damage and no blast -- still detonates,
+        -- in the room it was aimed at, once the missile has had time to arrive.
+        if pendingNuke.t > NUKE_FLIGHT_MAX then
+            pendingBlast = pendingNuke
+            pendingNuke = nil
             mods.lilyinno.auxreactor.nukeShots = {}
             mods.lilyinno.auxreactor.nukeMark = nil
+            mods.lilyinno.auxreactor.nukeTrace("no impact event: detonating on the timer")
         end
     end
     if pendingBlast and shipManager.iShipId == 0 then
@@ -2533,6 +2545,20 @@ local function reactor_ship_loop(shipManager)
         state.destabilized = nil
     end
     water = clamp(water - actualOutput * WATER_PER_POWER_UNIT * dt, 0, MAX_WATER)
+
+    -- What the pump is actually moving, as a share of its full-power rate.
+    -- Power drives it; a full tank caps it at the plant's own consumption rate,
+    -- because surplus water past the brim has nowhere to go.  This is the figure
+    -- the pump layer's pitch reads (sound scales with throughput, not with the
+    -- dial).
+    local pumpCap = math.max(maxPwr, 1) * WATER_PUMP_RATE
+    local pumpNow = state.pumpStalled and 0 or pwr * WATER_PUMP_RATE
+    if water >= MAX_WATER - 0.5 then
+        pumpNow = math.min(pumpNow, actualOutput * WATER_PER_POWER_UNIT)
+    end
+    state.pumpShare = clamp(pumpNow / math.max(pumpCap, 1e-6), 0, 1)
+    -- nominal output at this upgrade level: the reference the mains layer reads
+    state.nominalOutput = maxPwr * POWER_PER_LEVEL
 
     state.water = water
     state.fission = fission
@@ -2930,6 +2956,9 @@ local function ability_nuke(shipManager, state)
                 mods.lilyinno.auxreactor.nukeShots[mark] = payload
                 mods.lilyinno.auxreactor.nukeMark = mark
                 shot.hitSolidSound = mark
+                mods.lilyinno.auxreactor.nukeTraceN = 0
+                mods.lilyinno.auxreactor.nukeTrace("fired id=" .. tostring(key)
+                    .. " room=" .. tostring(roomId))
                 Hyperspace.Sounds:PlaySoundMix("nukeMissileLaunch", -1, false)
             end)
             pendingNuke = { heat = heat, fission = fission, room = roomId, t = 0, maxed = maxed }
@@ -3006,10 +3035,30 @@ function mods.lilyinno.auxreactor.nukeImpact(projectile)
     return out
 end
 
+--- A capped trace of what the impact events actually carry.  The warhead has
+--- been landing for one point of damage without a blast, so the interesting
+--- question is whether the event fires at all and whether the id and the brand
+--- survive to it; twelve lines of log answer both without flooding the file.
+function mods.lilyinno.auxreactor.nukeTrace(msg)
+    local n = mods.lilyinno.auxreactor.nukeTraceN or 0
+    if n >= 12 then return end
+    mods.lilyinno.auxreactor.nukeTraceN = n + 1
+    print("[lily-aux] nuke: " .. msg)
+end
+
 -- DAMAGE_AREA (about to hit) and DAMAGE_AREA_HIT (hit) both carry the projectile;
 -- whichever fires first takes the payload and the other finds the table empty.
 script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA,
     function(ship, projectile, location, damage, forceHit, shipFriendlyFire)
+        if pendingNuke then
+            local id, mark = "err", "err"
+            pcall(function() id = tostring(projectile and projectile.selfId) end)
+            pcall(function() mark = tostring(projectile and projectile.hitSolidSound) end)
+            mods.lilyinno.auxreactor.nukeTrace(string.format(
+                "AREA ship=%s id=%s mark=%s watch=%s",
+                tostring(ship and ship.iShipId), id, mark,
+                tostring(mods.lilyinno.auxreactor.nukeMark)))
+        end
         if pendingNuke and ship and ship.iShipId == 1 then
             local data = mods.lilyinno.auxreactor.nukeImpact(projectile)
             if data then
@@ -3022,6 +3071,15 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA,
 
 script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA_HIT,
     function(ship, projectile, location, damage, shipFriendlyFire)
+        if pendingNuke then
+            local id, mark = "err", "err"
+            pcall(function() id = tostring(projectile and projectile.selfId) end)
+            pcall(function() mark = tostring(projectile and projectile.hitSolidSound) end)
+            mods.lilyinno.auxreactor.nukeTrace(string.format(
+                "HIT ship=%s id=%s mark=%s watch=%s",
+                tostring(ship and ship.iShipId), id, mark,
+                tostring(mods.lilyinno.auxreactor.nukeMark)))
+        end
         if pendingNuke and ship and ship.iShipId == 1 then
             local data = mods.lilyinno.auxreactor.nukeImpact(projectile)
             if data then
@@ -3088,6 +3146,16 @@ function mods.lilyinno.auxreactor.ionLock(shipManager, roomId, bars, seconds)
         local sys = systems[i]
         if sys and sys.roomId == roomId then
             sys:LockSystem(bars)
+            -- The lock alone only stops a bar being *re-powered*: with the
+            -- reactor feeding bonus power the system keeps running at full draw
+            -- and the discharge reads as nothing.  Force the bars off for real,
+            -- so the surge's exit costs two power where she can see it.
+            local pulled = pcall(function() sys:ForceDecreasePower(bars) end)
+            if not pulled then
+                pcall(function()
+                    sys.powerState.first = math.max(0, (sys.powerState.first or 0) - bars)
+                end)
+            end
             local timer = sys.lockTimer
             if timer and seconds then
                 local per = seconds / (bars > 0 and bars or 1)
@@ -3230,6 +3298,8 @@ function mods.lilyinno.auxreactor.updateFx(shipManager, state, dt, heat, fission
         audio.update(state, dt, {
             pwr = reactor.powerState.first or 0,
             maxPwr = reactor.powerState.second or 0,
+            output = state.output or 0,
+            nominal = state.nominalOutput or 0,
             health = reactor.healthState.first or 0,
             maxHealth = reactor.healthState.second or 0,
             heat = heat or 0,

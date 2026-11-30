@@ -4502,56 +4502,56 @@ Incompatible with battery performance upgrades.]</text>
      is one click.  No choice here loads another event: the box closes on its
      own confirmation text, which keeps the event graph a tree. -->
 <event name="LILY_AUX_REACTOR_VOLUME">
-    <text>How loud should the auxiliary reactor run? Ten is the level the machine was mastered to, eleven sits a tenth above it, zero silences it.</text>
+    <text>How loud should the auxiliary reactor run?</text>
     <choice blue="false"><text>0 - silent.</text><event>
         <metaVariable name="lily_aux_reactor_volume" op="set" val="0"/>
-        <text>The dial settles at 0.</text>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>1.</text><event>
         <metaVariable name="lily_aux_reactor_volume" op="set" val="1"/>
-        <text>The dial settles at 1.</text>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>2.</text><event>
         <metaVariable name="lily_aux_reactor_volume" op="set" val="2"/>
-        <text>The dial settles at 2.</text>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>3.</text><event>
         <metaVariable name="lily_aux_reactor_volume" op="set" val="3"/>
-        <text>The dial settles at 3.</text>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>4.</text><event>
         <metaVariable name="lily_aux_reactor_volume" op="set" val="4"/>
-        <text>The dial settles at 4.</text>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>5.</text><event>
         <metaVariable name="lily_aux_reactor_volume" op="set" val="5"/>
-        <text>The dial settles at 5.</text>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>6.</text><event>
         <metaVariable name="lily_aux_reactor_volume" op="set" val="6"/>
-        <text>The dial settles at 6.</text>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>7.</text><event>
         <metaVariable name="lily_aux_reactor_volume" op="set" val="7"/>
-        <text>The dial settles at 7.</text>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>8.</text><event>
         <metaVariable name="lily_aux_reactor_volume" op="set" val="8"/>
-        <text>The dial settles at 8.</text>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>9.</text><event>
         <metaVariable name="lily_aux_reactor_volume" op="set" val="9"/>
-        <text>The dial settles at 9.</text>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>10 - the mastered level.</text><event>
         <metaVariable name="lily_aux_reactor_volume" op="set" val="10"/>
-        <text>The dial settles at 10.</text>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice blue="false"><text>11 - a tenth above mastered.</text><event>
         <metaVariable name="lily_aux_reactor_volume" op="set" val="11"/>
-        <text>The dial settles at 11.</text>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
-    <choice><text>Never mind.</text><event><text>Left as it was.</text></event></choice>
+    <choice><text>Never mind.</text><event><loadEvent>COMBAT_CHECK_TOGGLE</loadEvent></event></choice>
 </event>
 
 

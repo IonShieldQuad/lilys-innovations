@@ -47,6 +47,11 @@ local MAX_WATER = C.MAX_WATER or 100
 local STALL_TEMP = C.STALL_TEMP or 100
 local MIN_FISSION = C.MIN_FISSION or 0.1
 
+-- Above this fission the counter stops clicking and becomes one continuous
+-- wall of static: discrete clicks below 100, a hiss from 100 upward (per her
+-- call -- a click rate that high is a tone anyway).
+local GEIGER_CONTINUOUS = 100
+
 local LOG10 = 1 / math.log(10)
 local CYCLE = 4.0
 
@@ -193,9 +198,16 @@ end
 --- own, so this is the only thing that stops them.
 local function drop_bed(a)
     local layers = a.layers
-    if not layers then return end
-    for _, ch in pairs(layers) do AB.stop(ch, BED_FADE_MS) end
-    a.layers = nil
+    if layers then
+        for _, ch in pairs(layers) do AB.stop(ch, BED_FADE_MS) end
+        a.layers = nil
+    end
+    -- the counter's continuous channel is a looped layer too, and it is not in
+    -- `layers`: muted or dialled down it has to go the same way
+    if a.hiss then
+        AB.stop(a.hiss, BED_FADE_MS)
+        a.hiss = nil
+    end
 end
 
 --- The bed is a set of looped channels, not a clock.
@@ -209,32 +221,48 @@ end
 local BED_FADE_MS = 420     -- how long a layer takes to leave
 local REPICK = 0.25         -- how often the mix is re-evaluated
 
---- Pick the five layers for the cycle that is about to start.
+--- Fission sits on MIN_FISSION once the rod is home, so the floor -- not zero --
+--- is what "shut down" means.  A shut core drops the bed's running layers but
+--- not the coolant loop: the pump keeps moving water and a shaking core keeps
+--- complaining, whether or not the fission is off.
+local function shut_down(state)
+    return (state.fission or 0) <= MIN_FISSION * 1.0001
+end
+
+--- Pick the layers for the cycle that is about to start.
+--- Mains follows *delivered* power, not the system's dial: nominal output at
+--- the current upgrade level is maxPwr * POWER_PER_LEVEL, so a core running
+--- cold with the power cranked still reads quiet, and a hot core overdriving
+--- past nominal reads full.
+--- Pump follows the water it actually moves: `state.pumpShare` is the reactor's
+--- own figure (power-driven, capped at the plant's consumption once the tank
+--- is full).  The pump and the strain of a shaking core keep sounding when the
+--- reactor itself is shut down -- the machine is off, the coolant loop is not.
 local function pick_layers(state, ctx, tier)
     local ratio = clamp((state.fission or 0) / DANGER, 0.01, 100.0)
     local load = ctx.maxPwr > 0 and clamp(ctx.pwr / ctx.maxPwr, 0.0, 1.0) or 0.0
+    local nominal = (ctx.nominal or 0) > 0 and ctx.nominal or (ctx.maxPwr or 1) * 2
+    local out = clamp((ctx.output or 0) / nominal, 0.0, 1.0)
+    local pumpShare = clamp(state.pumpShare or (state.pumpStalled and 0 or load), 0.0, 1.0)
     local water = clamp((state.water or 0) / MAX_WATER, 0.0, 1.0)
     local stab = state.stability or STABILITY_MAX
-    local layers = {
-        withTier("core", pick("core", ratio), tier),
-        withTier("mains", pick("mains", load, "floor"), tier),
-        withTier("flow", pick("flow", water, "floor"), tier),
-    }
-    if load > 0.05 and not state.pumpStalled then
-        layers[#layers + 1] = withTier("pump", pick("pump", load, "floor"), tier)
+    local off = shut_down(state)
+    local layers = {}
+    if not off then
+        layers[#layers + 1] = withTier("core", pick("core", ratio), tier)
+        layers[#layers + 1] = withTier("mains", pick("mains", out, "floor"), tier)
+    end
+    if pumpShare > 0.02 then
+        layers[#layers + 1] = withTier("pump", pick("pump", pumpShare, "floor"), tier)
+    end
+    if not off or pumpShare > 0.02 then
+        layers[#layers + 1] = withTier("flow", pick("flow", water, "floor"), tier)
     end
     if stab < 80 then
         -- the strain ladder's marks are stabilities; severity is what grows
         layers[#layers + 1] = withTier("strain", pick("strain", STABILITY_MAX - stab), tier)
     end
     return layers
-end
-
---- Fission sits on MIN_FISSION once the rod is home, so the floor -- not zero --
---- is what "shut down" means.  A core that is off makes no sound at all: the
---- absence of the bed is the signal.
-local function shut_down(state)
-    return (state.fission or 0) <= MIN_FISSION * 1.0001
 end
 
 --- Rad activity: the number the reactor glow and the crew damage are both read
@@ -261,7 +289,7 @@ function AB.update(state, dt, ctx)
         reset(a)
     end
 
-    if AB.muted() or shut_down(state) then
+    if AB.muted() then
         drop_bed(a)
         reset(a)
         return
@@ -304,16 +332,26 @@ function AB.update(state, dt, ctx)
         a.layers = keep
     end
 
-    -- ---- the counter: a rate, not a switch ----
-    -- Fission is exponential, so the interval has to be logarithmic or the whole
-    -- audible range spends itself in one decade: 1.2 s at fission 1 (one tick at
-    -- a time), 0.5 s at 10, 0.19 s at 100, 0.043 s at the danger limit and a
-    -- pinned hiss under a runaway, capped so it never becomes a solid tone.
+    -- ---- the counter: a rate up to 100, a wall of static above it ----
+    -- Fission is exponential, so the interval is logarithmic: 1.2 s at fission
+    -- 1 (one tick at a time), 0.5 s at 10, 0.19 s at 100.  Past 100 an
+    -- individual click no longer reads as a click, so the counter becomes one
+    -- looped hiss and the ticks stop; it returns to ticks the moment fission
+    -- falls back under the line.
     a.geigerT = a.geigerT - dt
-    if a.geigerT <= 0 then
-        local iv = clamp(1.2 * (fission ^ -0.4), 0.03, 6.0)
-        a.geigerT = iv * (0.9 + 0.2 * math.random())
-        sound("geiger_tick")
+    if fission >= GEIGER_CONTINUOUS then
+        if not a.hiss then a.hiss = AB.play("geiger_hiss", true) end
+        a.geigerT = 0
+    else
+        if a.hiss then
+            AB.stop(a.hiss, 240)
+            a.hiss = nil
+        end
+        if a.geigerT <= 0 then
+            local iv = clamp(1.2 * (fission ^ -0.4), 0.03, 6.0)
+            a.geigerT = iv * (0.9 + 0.2 * math.random())
+            sound("geiger_tick")
+        end
     end
 
     -- ---- the leak: an external survey meter ----
