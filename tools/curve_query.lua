@@ -48,6 +48,6 @@ for i = 1, #arg do
         io.stderr:write("no counter sound for " .. fission .. "\n")
         os.exit(2)
     end
-    local gain = vol / 0.5          -- the dial is at 10, so base = 0.5
+    local gain = vol / AB.DIAL_REF   -- the dial's calibrated base at 10
     print(string.format("%d\t%s\t%.4f", fission, name, gain))
 end

@@ -89,22 +89,37 @@ local GEIGER_LOUD = 1.00           -- gain at and past GEIGER_SCREAM
 -- this reactor only reaches on the way into a meltdown, so the high-fission
 -- horn was dead code.  Reported: "the warning alarms don't work".
 local ALARM_STAB = 40              -- stability: the label ladder's warning line
-local ALARM_STAB_CRIT = 15         -- and the line where the plant is already lost
+local ALARM_STAB_CRIT = 25         -- and the line where the plant is already lost
 local ALARM_FISSION = 1.00         -- share of FISSION_DANGER that trips the horn:
                                    --  1.0 = the safe limit itself, not a margin
                                    --  above it (the old 0.80 fired at 4000)
 local ALARM_FISSION_CRIT = 10.00   -- runaway: 10x the safe limit
 local ALARM_ZONE = 5               -- heat zone id: 5 = red/danger, 6 = meltdown
 local ALARM_COOLDOWN = 5.5         -- s between repeats of one alarm while it holds
+-- The horns are not a layer: they have to cut through whatever the bed is doing,
+-- and the bed now plays at DIAL_REF of its files.  These gains restore the
+-- relationship the old mix had -- about 9 dB (warn) and 10 dB (crit) above the
+-- bed -- so recalibrating the dial does not quietly turn the safety signal into
+-- another texture.
+local ALARM_GAIN_WARN = 2.8
+local ALARM_GAIN_CRIT = 3.2
 
 local LOG10 = 1 / math.log(10)
 local CYCLE = 4.0
 
 AB.PREFIX = "lily_aux_"
 AB.CYCLE = CYCLE
-AB.VOLUME_VAR = "lily_aux_reactor_volume"   -- 0..11, 10 = the file's own level
+AB.VOLUME_VAR = "lily_aux_reactor_volume"   -- 0..11, 10 = the calibrated level
 AB.VOLUME_MAX = 11
 AB.VOLUME_DEFAULT = 10
+-- The dial is in dB around the calibrated position, not in file amplitude.  At
+-- position 10 a stem plays at 0.05 of its mastered level -- her ear's answer
+-- ("least obtrusive while noticeable" was the old bottom stop, 1) -- and each
+-- step up or down from there is 1.5 dB.  That gives +1.5 dB of headroom above
+-- the working level and -13.5 dB below it, which is a range a player can
+-- actually hear the difference across.
+AB.DIAL_REF = 0.05
+AB.DIAL_STEP_DB = 1.5
 -- The counter gets its own dial because it is the one voice in this system that
 -- a player may want gone while the machine itself stays audible: it is a click
 -- train at 2-8 kHz, it is the only layer whose rate climbs, and it is the layer
@@ -239,6 +254,18 @@ function AB.geigerTrim()
     return AB.geigerVolume() / 10
 end
 
+--- The dial's amplitude for a position, 0..1.  Calibrated to her ear, not to the
+--- file: with every stem at its mastered level she put the whole reactor on the
+--- *bottom* stop ("least obtrusive while noticeable"), which means the old scale
+--- spent its whole travel above the level anyone wants and the useful range was
+--- one step wide.  So the reference moved: position 10 is now 0.05 of the file's
+--- level, which is what the old mapping produced at position 1, and the steps
+--- above and below it are 1.5 dB each.
+function AB.dialBase(v)
+    if v == nil or v <= 0 then return 0 end
+    return AB.DIAL_REF * 10 ^ ((v - AB.VOLUME_DEFAULT) * AB.DIAL_STEP_DB / 20)
+end
+
 --- Play one of the reactor's sounds at the current volume, returning the
 --- channel so a caller can fade it out later.  `loop` is for the alarm and rod
 --- channels; the bed owns its own cycle clock.
@@ -250,19 +277,10 @@ function AB.play(name, loop, gain)
     -- SHIP_LOOP callback for that tick -- that is how the siren was killing
     -- itself: it was the only caller that omitted the flag.
     loop = (loop == true)
-    -- Ten is the default and passes -1: the file plays at its own level, which
-    -- is what every other sound in the game does and what this module did before
-    -- it had a dial.  Any other position has to pin a gain, and the XML volume
-    -- the files carry is 5 on the engine's 0..10 scale, so unity for our files is
-    -- 0.5 -- hence v/20, which puts ten at the same loudness as -1 and makes
-    -- every step a tenth of the file's level either way.
-    local vol = (v == 10) and -1 or (v / 20)
+    local vol = AB.dialBase(v)
     if gain then
-        -- a layer's own loudness on top of the dial.  -1 means "the file's own
-        -- level", which the engine cannot scale, so a gain always pins one.
-        local base = (v == 10) and 0.5 or (v / 20)
-        vol = clamp(base * gain, 0.0, 1.0)
-        if vol <= 0.001 then return end
+        vol = clamp(vol * gain, 0.0, 1.0)
+        if vol <= 0.0005 then return end
     end
     return Hyperspace.Sounds:PlaySoundMix(AB.PREFIX .. name, vol, loop)
 end
@@ -576,7 +594,7 @@ function AB.update(state, dt, ctx)
     if warnNow then
         if cd.warn <= 0 then
             cd.warn = ALARM_COOLDOWN
-            AB.play("warn", false)
+            AB.play("warn", false, ALARM_GAIN_WARN)
         end
     else
         cd.warn = 0
@@ -584,7 +602,7 @@ function AB.update(state, dt, ctx)
     if critNow then
         if cd.crit <= 0 then
             cd.crit = ALARM_COOLDOWN
-            AB.play("crit", false)
+            AB.play("crit", false, ALARM_GAIN_CRIT)
         end
     else
         cd.crit = 0

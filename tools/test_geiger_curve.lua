@@ -72,8 +72,8 @@ local function counter(plays)
             name, vol = p.name, p.vol
         end
     end
-    -- a gain always pins a volume, and the dial default is 10 -> 0.5 base
-    return name, vol and (vol / 0.5) or nil
+    -- a gain always pins a volume; the dial's calibrated base at 10 divides out
+    return name, vol and (vol / AB.DIAL_REF) or nil
 end
 
 print("== the counter across the range she named ==")
@@ -174,6 +174,18 @@ ok(w == 0, "above the stability line is silent", "at " .. (AL.stab + 5))
 w, c = horns(tick({ fission = 300, stability = AL.stabCrit }))
 ok(c == 1, "the critical stability line is critical", "warn " .. w .. " crit " .. c)
 
+-- the horns must stay above the bed after the dial recalibration
+Hyperspace.metaVariables.lily_aux_reactor_volume = 10
+local hps = tick({ fission = AL.danger, stability = 100 })
+local wv, bedv
+for _, p in ipairs(hps) do
+    if p.name == "lily_aux_warn" then wv = p.vol end
+    if p.name:find("^lily_aux_core_") then bedv = p.vol end
+end
+ok(wv and bedv and math.abs(20 * math.log10(wv / bedv) - 8.9) < 0.6,
+   "the horn sits about 9 dB over the bed",
+   string.format("%+.1f dB", 20 * math.log10((wv or 1) / (bedv or 1))))
+
 -- independent: a runaway is both, in the same second, and neither hides the other
 local critFission = AL.danger * AL.fissionCrit
 w, c = horns(tick({ fission = critFission, stability = 100 }))
@@ -250,14 +262,14 @@ local function counterAt(fission, dial)
 end
 
 local seen, vol = counterAt(2000, 10)
-ok(seen == 1 and math.abs(vol / 0.5 - 0.40) < 0.021,
-   "at the default dial the band plays the seated level", string.format("%.2f", (vol or 0) / 0.5))
+ok(seen == 1 and math.abs(vol / AB.DIAL_REF - 0.40) < 0.021,
+   "at the default dial the band plays the seated level", string.format("%.2f", (vol or 0) / AB.DIAL_REF))
 seen, vol = counterAt(2000, 5)
-ok(seen == 1 and math.abs(vol / 0.5 - 0.20) < 0.021,
-   "half dial halves the counter", string.format("%.2f", (vol or 0) / 0.5))
+ok(seen == 1 and math.abs(vol / AB.DIAL_REF - 0.20) < 0.021,
+   "half dial halves the counter", string.format("%.2f", (vol or 0) / AB.DIAL_REF))
 seen, vol = counterAt(2000, 11)
-ok(seen == 1 and math.abs(vol / 0.5 - 0.44) < 0.021,
-   "a tenth above mastered is a tenth louder", string.format("%.2f", (vol or 0) / 0.5))
+ok(seen == 1 and math.abs(vol / AB.DIAL_REF - 0.44) < 0.021,
+   "a tenth above mastered is a tenth louder", string.format("%.2f", (vol or 0) / AB.DIAL_REF))
 seen = counterAt(2000, 0)
 ok(seen == 0, "zero means the counter is not played at all")
 
@@ -295,6 +307,35 @@ for i = 1, 200 do
 end
 ok(ticks == 0, "a silent counter does not tick either", ticks .. " ticks in 10 s")
 Hyperspace.metaVariables.lily_aux_geiger_volume = 10
+
+print("== the dial's scale ==")
+-- she put the whole reactor on the bottom stop and called it right, so the
+-- scale is anchored where her ear is instead of at the file's level
+local ref = AB.dialBase(AB.VOLUME_DEFAULT)
+ok(math.abs(ref - AB.DIAL_REF) < 1e-9, "position 10 is the calibrated level",
+   string.format("%.3f of the file", ref))
+local ratio = AB.dialBase(11) / AB.dialBase(10)
+ok(math.abs(20 * math.log10(ratio) - AB.DIAL_STEP_DB) < 0.01,
+   "one step up is 1.5 dB", string.format("%+.2f dB", 20 * math.log10(ratio)))
+local drop = 20 * math.log10(AB.dialBase(5) / AB.dialBase(10))
+ok(math.abs(drop + 7.5) < 0.01, "five steps down is 7.5 dB", string.format("%+.2f dB", drop))
+ok(AB.dialBase(0) == 0, "zero is silence, not a very small number")
+
+-- a live tick at the default must actually pass those amplitudes to the engine
+Hyperspace.metaVariables.lily_aux_reactor_volume = 10
+Hyperspace.metaVariables.lily_aux_geiger_volume = 10
+local ps = tick({ fission = 2000, stability = 100 })
+local geigerVol, bedSeen = nil, false
+for _, p in ipairs(ps) do
+    if p.name:find("^lily_aux_geiger_r") then geigerVol = p.vol end
+    if p.name:find("^lily_aux_core_") then
+        bedSeen = true
+        ok(math.abs(p.vol - AB.DIAL_REF) < 1e-9, "the bed plays at the calibrated level",
+           string.format("%.3f", p.vol))
+    end
+end
+ok(bedSeen and geigerVol and math.abs(geigerVol / AB.DIAL_REF - 0.40) < 0.021,
+   "the counter is 0.40 under that", string.format("%.3f", geigerVol or -1))
 
 print("== the fade's catch ==")
 local realStop = Hyperspace.Sounds.StopChannel

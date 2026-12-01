@@ -4551,11 +4551,11 @@ Incompatible with battery performance upgrades.]</text>
         <metaVariable name="lily_aux_reactor_volume" op="set" val="9"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
-    <choice blue="false"><text>10 - the mastered level.</text><event>
+    <choice blue="false"><text>10 - the working level.</text><event>
         <metaVariable name="lily_aux_reactor_volume" op="set" val="10"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
-    <choice blue="false"><text>11 - a tenth above mastered.</text><event>
+    <choice blue="false"><text>11 - slightly louder.</text><event>
         <metaVariable name="lily_aux_reactor_volume" op="set" val="11"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
@@ -4606,11 +4606,11 @@ Incompatible with battery performance upgrades.]</text>
         <metaVariable name="lily_aux_geiger_volume" op="set" val="9"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
-    <choice blue="false"><text>10 - the mastered level.</text><event>
+    <choice blue="false"><text>10 - the working level.</text><event>
         <metaVariable name="lily_aux_geiger_volume" op="set" val="10"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
-    <choice blue="false"><text>11 - a tenth above mastered.</text><event>
+    <choice blue="false"><text>11 - slightly louder.</text><event>
         <metaVariable name="lily_aux_geiger_volume" op="set" val="11"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>

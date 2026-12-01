@@ -35,6 +35,8 @@ BED = (("lily_aux_core_3", 5), ("lily_aux_mains_3", 5),
        ("lily_aux_pump_3", 5), ("lily_aux_flow_2", 5))
 SECONDS = 6.0
 SILENCE = 0.8
+# the dial's calibrated base at position 10: every layer is scaled by this now
+DIAL_REF = 0.05
 
 
 def read(name):
@@ -104,12 +106,12 @@ def main():
         x, sr = read(name)
         seg = loop_of(x, SECONDS + SILENCE, sr) * (xmlvol / 10.0)
         bed = seg if bed is None else bed + seg
-    bed = bed[: int((SECONDS + SILENCE) * sr)]
+    bed = bed[: int((SECONDS + SILENCE) * sr)] * DIAL_REF   # the dial applies to the bed too
 
     states = []
     for fission, name, gain in rows:
         c, csr = read(name)
-        click = loop_of(c, SECONDS, csr) * 0.5 * (0.5 * gain)   # XML 5, then AB.play
+        click = loop_of(c, SECONDS, csr) * (DIAL_REF * gain)   # the dial, then the ladder gain
         click = resample(click, csr, sr)
         mix = bed.copy()
         n = len(click)
