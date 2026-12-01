@@ -344,7 +344,10 @@ Hyperspace.metaVariables.lily_aux_geiger_volume = 1
 ok(AB.geigerVolume() == 1, "a value set on this scale is left alone",
    tostring(AB.geigerVolume()))
 
-print("== the fade's catch ==")
+print("== the stop's catch ==")
+-- StopChannel takes exactly (self, channel, fadeMs): the fade time is not
+-- optional, and the two-argument "plain stop" this module used to fall back on
+-- threw every time -- which is how a layer ended up playing forever.
 local realStop = Hyperspace.Sounds.StopChannel
 local calls = {}
 
@@ -353,24 +356,61 @@ Hyperspace.Sounds.StopChannel = function(_, ch, fadeMs)
     calls[#calls + 1] = fadeMs
 end
 AB.fade(-123, 260)
-ok(#calls == 1, "the fade form is used when the engine takes it")
+ok(#calls == 1 and calls[1] == 260, "the fade form is used when the engine takes it")
 
 calls = {}
 Hyperspace.Sounds.StopChannel = function(_, ch, fadeMs)
-    if fadeMs ~= nil then error("no such argument") end
-    calls[#calls + 1] = 0
+    if fadeMs == nil then error("expected 3..3 args, got 2") end
+    if fadeMs > 0 then error("this channel will not fade") end
+    calls[#calls + 1] = fadeMs
 end
 AB.fade(-123, 260)
-ok(#calls == 1, "a fadeless build still stops the layer", "plain stop after the throw")
+ok(#calls == 1 and calls[1] == 0, "a build that refuses the fade still stops the layer",
+   "instant stop, three arguments")
 
 calls = {}
-Hyperspace.Sounds.StopChannel = function() error("channel is gone") end
+AB.stuck = nil
+Hyperspace.Sounds.StopChannel = function(_, ch, fadeMs)
+    if fadeMs == nil then error("expected 3..3 args, got 2") end
+    if fadeMs > 0 then error("cannot fade this channel") end
+    calls[#calls + 1] = ch
+end
+AB.fade(-55, 260)
+ok(#calls == 1 and calls[1] == -55, "a refused fade is stopped at once, not parked",
+   string.format("%d calls", #calls))
+
+-- a channel that refuses everything is parked, retried while it matters, and
+-- only then counted out loud
+calls = {}
+AB.stuck = nil
+local refuse = true
+Hyperspace.Sounds.StopChannel = function(_, ch, fadeMs)
+    if refuse then error("channel will not stop") end
+    calls[#calls + 1] = ch
+end
 local before = AB.fadeFailures or 0
-AB.fade(-123, 260)
-ok((AB.fadeFailures or 0) == before + 1, "a dead handle is counted, not swallowed",
+AB.fade(-77, 260)
+ok(AB.stuck and #AB.stuck == 1, "a channel that will not stop is parked",
+   tostring(AB.stuck and #AB.stuck))
+AB.sweepStuck()
+ok(AB.stuck and AB.stuck[1].tries == 1, "and retried on the next tick",
+   tostring(AB.stuck and AB.stuck[1].tries))
+refuse = false
+AB.sweepStuck()
+ok((not AB.stuck or #AB.stuck == 0) and #calls == 1, "a retry that works recovers it",
+   string.format("%d recovered", AB.recovered or 0))
+ok((AB.fadeFailures or 0) == before, "and it is not counted as a failure")
+
+refuse = true
+AB.stuck = nil
+AB.fade(-78, 260)
+for _ = 1, 4 do AB.sweepStuck() end
+ok((AB.fadeFailures or 0) == before + 1 and (#AB.stuck == 0),
+   "one that never stops is counted once and let go",
    tostring(AB.fadeFailures))
 
 Hyperspace.Sounds.StopChannel = realStop
+AB.stuck = nil
 
-print(string.format("\n%d checks, %d failed", CHECK, FAIL))
+print(string.format("%d checks, %d failed", CHECK, FAIL))
 os.exit(FAIL == 0 and 0 or 1)

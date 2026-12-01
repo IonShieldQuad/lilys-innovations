@@ -275,29 +275,61 @@ function AB.play(name, loop, gain)
     return Hyperspace.Sounds:PlaySoundMix(AB.PREFIX .. name, vol, loop)
 end
 
---- Fade one channel out.  Guarded: a bad channel number must cost one layer,
---- not the tick.  Deliberately NOT called AB.stop: the module's public
---- AB.stop(state) silences the whole bed, and a second definition under the
---- same key silently replaced this one -- every layer stop then indexed a
---- channel number as if it were the reactor state and threw.
+--- Stop one channel outright.  StopChannel takes exactly three arguments --
+--- (self, channel, fadeMs) -- and the fade time is not optional: a two-argument
+--- call throws "expected 3..3 args, got 2" every single time.  The old fallback
+--- used that form, so every layer the fade refused was never stopped at all,
+--- and the layer she heard stuck was the proof; it is now a real stop.
+local function stop_now(ch)
+    return pcall(function() Hyperspace.Sounds:StopChannel(ch, 0) end)
+end
+
+--- Fade one channel out.  Guarded: a bad channel must cost one layer, not the
+--- tick.  Deliberately NOT called AB.stop: the module's public AB.stop(state)
+--- silences the whole bed, and a second definition under the same key silently
+--- replaced this one -- every layer stop then indexed a channel number as if it
+--- were the reactor state and threw.
 function AB.fade(channel, fadeMs)
     -- A channel handle is not a small positive id: the engine hands back a
     -- large negative integer, so a `> 0` guard silently discards every handle
     -- and nothing is ever stopped.  Only nil and 0 mean "no channel".
     if channel == nil or channel == 0 then return end
-    if pcall(function() Hyperspace.Sounds:StopChannel(channel, fadeMs) end) then return end
-    -- The fade form was refused.  A plain stop still silences it, so take it;
-    -- a layer that keeps playing under its replacement is a doubling, not a
-    -- cosmetic miss.  Only if both forms fail is the handle genuinely dead,
-    -- and then it is counted out loud rather than swallowed.
-    if pcall(function() Hyperspace.Sounds:StopChannel(channel) end) then return end
-    AB.fadeFailures = (AB.fadeFailures or 0) + 1
-    if AB.fadeFailures == 1 or AB.fadeFailures % 50 == 0 then
-        print("[lily_aux] StopChannel failed on " .. tostring(channel) .. " ("
-              .. AB.fadeFailures .. "x); that layer is still playing")
-    end
+    local ok, err = pcall(function() Hyperspace.Sounds:StopChannel(channel, fadeMs or 0) end)
+    if ok then return end
+    if stop_now(channel) then return end
+    -- Both the fade and the instant stop were refused.  Do not pretend that is
+    -- handled: park the handle, retry it on later ticks, and only count it out
+    -- loud once the retries are spent.
+    AB.stuck = AB.stuck or {}
+    AB.stuck[#AB.stuck + 1] = { ch = channel, tries = 0, err = tostring(err) }
 end
 
+--- Retry the channels that refused to stop.  A layer that survives its fade
+--- plays *under* its replacement, which is a doubling, so giving up on the
+--- first refusal is not enough: three ticks later it is still worth asking.
+function AB.sweepStuck()
+    local parked = AB.stuck
+    if not parked or #parked == 0 then return end
+    local keep = {}
+    for i = 1, #parked do
+        local e = parked[i]
+        if stop_now(e.ch) then
+            AB.recovered = (AB.recovered or 0) + 1
+        elseif e.tries >= 3 then
+            AB.fadeFailures = (AB.fadeFailures or 0) + 1
+            if AB.fadeFailures == 1 or AB.fadeFailures % 50 == 0 then
+                print("[lily_aux] channel " .. tostring(e.ch) .. " would not stop after "
+                      .. e.tries .. " retries (" .. AB.fadeFailures .. "x): " .. e.err)
+            end
+        else
+            e.tries = e.tries + 1
+            keep[#keep + 1] = e
+        end
+    end
+    AB.stuck = keep
+end
+
+--- One-shot reactor cue (breach, steam, the survey meter's tick).
 local function sound(name)
     AB.play(name, false)
 end
@@ -316,6 +348,15 @@ local function reset(a)
     a.alarmCd = nil
 end
 
+--- 420 ms is how long a layer takes to leave.  Declared *above* the functions
+--- that use it on purpose: as a `local` further down the file, drop_bed's
+--- reference resolved to a global of the same name -- nil -- so every layer
+--- stop passed no fade time at all.  StopChannel threw, the module's fallback
+--- was the two-argument form that always throws, and the layer simply kept
+--- playing.  That was the stuck sound.
+local BED_FADE_MS = 420
+local REPICK = 0.25         -- how often the mix is re-evaluated
+
 --- Fade out every layer that is playing.  Looped channels never end on their
 --- own, so this is the only thing that stops them.
 local function drop_bed(a)
@@ -328,7 +369,7 @@ local function drop_bed(a)
     -- `layers`: muted or dialled down it has to go the same way
     if a.geigerCh then
         AB.fade(a.geigerCh, BED_FADE_MS)
-        a.geigerCh, a.geigerName = nil, nil
+        a.geigerCh, a.geigerName, a.geigerGain, a.geigerRung = nil, nil, nil, nil
     end
 end
 
@@ -340,9 +381,6 @@ end
 --- of silence at every wrap -- that was the break.)  A layer enters by starting
 --- its file and leaves by fading its channel out, so the mix changes without
 --- anything ever stopping at a boundary.
-local BED_FADE_MS = 420     -- how long a layer takes to leave
-local REPICK = 0.25         -- how often the mix is re-evaluated
-
 --- Fission sits on MIN_FISSION once the rod is home, so the floor -- not zero --
 --- is what "shut down" means.  A shut core drops the bed's running layers but
 --- not the coolant loop: the pump keeps moving water and a shaking core keeps
@@ -451,6 +489,7 @@ end
 --- @param dt number seconds since the last tick
 --- @param ctx table { pwr, maxPwr, health, maxHealth, zone }
 function AB.update(state, dt, ctx)
+    AB.sweepStuck()
     local a = state.audio
     if not a then
         a = {}
