@@ -171,9 +171,12 @@ function AB.play(name, loop)
     return Hyperspace.Sounds:PlaySoundMix(AB.PREFIX .. name, vol, loop)
 end
 
---- Fade a channel out.  Guarded: a bad channel number must cost one layer, not
---- the tick.
-function AB.stop(channel, fadeMs)
+--- Fade one channel out.  Guarded: a bad channel number must cost one layer,
+--- not the tick.  Deliberately NOT called AB.stop: the module's public
+--- AB.stop(state) silences the whole bed, and a second definition under the
+--- same key silently replaced this one -- every layer stop then indexed a
+--- channel number as if it were the reactor state and threw.
+function AB.fade(channel, fadeMs)
     if not channel or channel <= 0 then return end
     pcall(function() Hyperspace.Sounds:StopChannel(channel, fadeMs) end)
 end
@@ -199,13 +202,13 @@ end
 local function drop_bed(a)
     local layers = a.layers
     if layers then
-        for _, ch in pairs(layers) do AB.stop(ch, BED_FADE_MS) end
+        for _, ch in pairs(layers) do AB.fade(ch, BED_FADE_MS) end
         a.layers = nil
     end
     -- the counter's continuous channel is a looped layer too, and it is not in
     -- `layers`: muted or dialled down it has to go the same way
     if a.hiss then
-        AB.stop(a.hiss, BED_FADE_MS)
+        AB.fade(a.hiss, BED_FADE_MS)
         a.hiss = nil
     end
 end
@@ -327,7 +330,7 @@ function AB.update(state, dt, ctx)
             if ch then keep[name] = ch end
         end
         for name, ch in pairs(have) do
-            if not keep[name] then AB.stop(ch, BED_FADE_MS) end
+            if not keep[name] then AB.fade(ch, BED_FADE_MS) end
         end
         a.layers = keep
     end
@@ -344,7 +347,7 @@ function AB.update(state, dt, ctx)
         a.geigerT = 0
     else
         if a.hiss then
-            AB.stop(a.hiss, 240)
+            AB.fade(a.hiss, 240)
             a.hiss = nil
         end
         if a.geigerT <= 0 then
