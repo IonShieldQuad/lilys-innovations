@@ -112,6 +112,7 @@ AB.VOLUME_DEFAULT = 10
 -- most likely to wear through the ear over a long run.  10 is the level the
 -- trains were seated to; the trim is a plain multiplier on top of the bed's.
 AB.GEIGER_VOLUME_VAR = "lily_aux_geiger_volume"
+AB.GEIGER_SCALE_VAR = "lily_aux_geiger_scale"   -- 1 = the dial's current calibration
 AB.GEIGER_VOLUME_MAX = 11
 AB.GEIGER_VOLUME_DEFAULT = 10
 
@@ -223,11 +224,17 @@ function AB.volume()
 end
 
 --- The counter's own dial, 0..11, same scale and same seeding rule as the bed's.
+--- The scale moved once (position 1 under the first build is position 10 now),
+--- so a value stored by that build cannot be read as-is: it would be 20 dB
+--- quieter than the player asked for, which is indistinguishable from the sound
+--- being broken.  The marker makes the re-seed happen once, not every load.
 function AB.geigerVolume()
     local v = Hyperspace.metaVariables[AB.GEIGER_VOLUME_VAR]
-    if v == nil then
-        Hyperspace.metaVariables[AB.GEIGER_VOLUME_VAR] = AB.GEIGER_VOLUME_DEFAULT
-        return AB.GEIGER_VOLUME_DEFAULT
+    if v == nil or Hyperspace.metaVariables[AB.GEIGER_SCALE_VAR] ~= 1 then
+        v = AB.GEIGER_VOLUME_DEFAULT
+        Hyperspace.metaVariables[AB.GEIGER_VOLUME_VAR] = v
+        Hyperspace.metaVariables[AB.GEIGER_SCALE_VAR] = 1
+        return v
     end
     v = math.floor((tonumber(v) or AB.GEIGER_VOLUME_DEFAULT) + 0.5)
     if v < 0 then return 0 end

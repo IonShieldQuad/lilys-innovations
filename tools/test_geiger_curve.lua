@@ -331,6 +331,19 @@ ok(geigerVol and 20 * math.log10((geigerVol / 0.5) / 0.5) < -20,
    "which is at least 20 dB below the bed",
    string.format("%.1f dB", 20 * math.log10((geigerVol or 1) / 0.5 / 0.5)))
 
+print("== a dial carried over from the old scale ==")
+-- the first build mapped 1 to what is now 10, so a stored 1 would be 20 dB
+-- quiet: the module re-seeds once and marks the scale it wrote
+Hyperspace.metaVariables.lily_aux_geiger_volume = 1
+Hyperspace.metaVariables.lily_aux_geiger_scale = nil
+ok(AB.geigerVolume() == 10, "a value from the old scale re-seeds to 10",
+   tostring(AB.geigerVolume()))
+ok(Hyperspace.metaVariables.lily_aux_geiger_scale == 1, "and the scale is marked",
+   tostring(Hyperspace.metaVariables.lily_aux_geiger_scale))
+Hyperspace.metaVariables.lily_aux_geiger_volume = 1
+ok(AB.geigerVolume() == 1, "a value set on this scale is left alone",
+   tostring(AB.geigerVolume()))
+
 print("== the fade's catch ==")
 local realStop = Hyperspace.Sounds.StopChannel
 local calls = {}
