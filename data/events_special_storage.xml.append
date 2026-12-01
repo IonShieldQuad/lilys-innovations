@@ -4496,6 +4496,14 @@ Incompatible with battery performance upgrades.]</text>
         <event load="LILY_AUX_REACTOR_VOLUME"/>
     </mod-append:choice>
 
+    <!-- The counter has its own dial: it is the one voice a player may want off
+         while the machine stays audible, and it is a click train in the 2-8 kHz
+         band that gets faster the worse things are. -->
+    <mod-append:choice blue="false">
+        <text>Set the auxiliary reactor's geiger counter volume.</text>
+        <event load="LILY_AUX_GEIGER_VOLUME"/>
+    </mod-append:choice>
+
 </mod:findName>
 
 <!-- The picker behind the volume row.  Every level is one row, so choosing it
@@ -4549,6 +4557,61 @@ Incompatible with battery performance upgrades.]</text>
     </event></choice>
     <choice blue="false"><text>11 - a tenth above mastered.</text><event>
         <metaVariable name="lily_aux_reactor_volume" op="set" val="11"/>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
+    </event></choice>
+    <choice><text>Never mind.</text><event><loadEvent>COMBAT_CHECK_TOGGLE</loadEvent></event></choice>
+</event>
+
+<!-- The geiger picker.  Same shape as the reactor's: one row per level, one
+     click, and nothing here loads the event that loaded it. -->
+<event name="LILY_AUX_GEIGER_VOLUME">
+    <text>How loud should the auxiliary reactor's geiger counter run?</text>
+    <choice blue="false"><text>0 - the counter is silent.</text><event>
+        <metaVariable name="lily_aux_geiger_volume" op="set" val="0"/>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
+    </event></choice>
+    <choice blue="false"><text>1.</text><event>
+        <metaVariable name="lily_aux_geiger_volume" op="set" val="1"/>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
+    </event></choice>
+    <choice blue="false"><text>2.</text><event>
+        <metaVariable name="lily_aux_geiger_volume" op="set" val="2"/>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
+    </event></choice>
+    <choice blue="false"><text>3.</text><event>
+        <metaVariable name="lily_aux_geiger_volume" op="set" val="3"/>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
+    </event></choice>
+    <choice blue="false"><text>4.</text><event>
+        <metaVariable name="lily_aux_geiger_volume" op="set" val="4"/>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
+    </event></choice>
+    <choice blue="false"><text>5.</text><event>
+        <metaVariable name="lily_aux_geiger_volume" op="set" val="5"/>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
+    </event></choice>
+    <choice blue="false"><text>6.</text><event>
+        <metaVariable name="lily_aux_geiger_volume" op="set" val="6"/>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
+    </event></choice>
+    <choice blue="false"><text>7.</text><event>
+        <metaVariable name="lily_aux_geiger_volume" op="set" val="7"/>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
+    </event></choice>
+    <choice blue="false"><text>8.</text><event>
+        <metaVariable name="lily_aux_geiger_volume" op="set" val="8"/>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
+    </event></choice>
+    <choice blue="false"><text>9.</text><event>
+        <metaVariable name="lily_aux_geiger_volume" op="set" val="9"/>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
+    </event></choice>
+    <choice blue="false"><text>10 - the mastered level.</text><event>
+        <metaVariable name="lily_aux_geiger_volume" op="set" val="10"/>
+        <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
+    </event></choice>
+    <choice blue="false"><text>11 - a tenth above mastered.</text><event>
+        <metaVariable name="lily_aux_geiger_volume" op="set" val="11"/>
         <loadEvent>COMBAT_CHECK_TOGGLE</loadEvent>
     </event></choice>
     <choice><text>Never mind.</text><event><loadEvent>COMBAT_CHECK_TOGGLE</loadEvent></event></choice>

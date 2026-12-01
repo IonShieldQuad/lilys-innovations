@@ -88,12 +88,12 @@ local GEIGER_LOUD = 1.00           -- gain at and past GEIGER_SCREAM
 -- the red/danger end.  The old fission trip was FISSION_DANGER itself, which
 -- this reactor only reaches on the way into a meltdown, so the high-fission
 -- horn was dead code.  Reported: "the warning alarms don't work".
-local ALARM_STAB = 50              -- stability: the label ladder's warning line
-local ALARM_STAB_CRIT = 25         -- and the line where the plant is already lost
+local ALARM_STAB = 40              -- stability: the label ladder's warning line
+local ALARM_STAB_CRIT = 15         -- and the line where the plant is already lost
 local ALARM_FISSION = 1.00         -- share of FISSION_DANGER that trips the horn:
                                    --  1.0 = the safe limit itself, not a margin
                                    --  above it (the old 0.80 fired at 4000)
-local ALARM_FISSION_CRIT = 2.00    -- runaway: twice the safe limit
+local ALARM_FISSION_CRIT = 10.00   -- runaway: 10x the safe limit
 local ALARM_ZONE = 5               -- heat zone id: 5 = red/danger, 6 = meltdown
 local ALARM_COOLDOWN = 5.5         -- s between repeats of one alarm while it holds
 
@@ -105,6 +105,26 @@ AB.CYCLE = CYCLE
 AB.VOLUME_VAR = "lily_aux_reactor_volume"   -- 0..11, 10 = the file's own level
 AB.VOLUME_MAX = 11
 AB.VOLUME_DEFAULT = 10
+-- The counter gets its own dial because it is the one voice in this system that
+-- a player may want gone while the machine itself stays audible: it is a click
+-- train at 2-8 kHz, it is the only layer whose rate climbs, and it is the layer
+-- most likely to wear through the ear over a long run.  10 is the level the
+-- trains were seated to; the trim is a plain multiplier on top of the bed's.
+AB.GEIGER_VOLUME_VAR = "lily_aux_geiger_volume"
+AB.GEIGER_VOLUME_MAX = 11
+AB.GEIGER_VOLUME_DEFAULT = 10
+
+-- The alarm thresholds are retuned by hand between sessions, so the harness
+-- reads them from here instead of keeping a second copy that silently rots.
+AB.ALARM = {
+    danger = DANGER,
+    stab = ALARM_STAB,
+    stabCrit = ALARM_STAB_CRIT,
+    fission = ALARM_FISSION,
+    fissionCrit = ALARM_FISSION_CRIT,
+    zone = ALARM_ZONE,
+    cooldown = ALARM_COOLDOWN,
+}
 
 local function clamp(v, lo, hi)
     if v < lo then return lo end
@@ -198,6 +218,25 @@ function AB.volume()
     if v < 0 then return 0 end
     if v > AB.VOLUME_MAX then return AB.VOLUME_MAX end
     return v
+end
+
+--- The counter's own dial, 0..11, same scale and same seeding rule as the bed's.
+function AB.geigerVolume()
+    local v = Hyperspace.metaVariables[AB.GEIGER_VOLUME_VAR]
+    if v == nil then
+        Hyperspace.metaVariables[AB.GEIGER_VOLUME_VAR] = AB.GEIGER_VOLUME_DEFAULT
+        return AB.GEIGER_VOLUME_DEFAULT
+    end
+    v = math.floor((tonumber(v) or AB.GEIGER_VOLUME_DEFAULT) + 0.5)
+    if v < 0 then return 0 end
+    if v > AB.GEIGER_VOLUME_MAX then return AB.GEIGER_VOLUME_MAX end
+    return v
+end
+
+--- Multiplier for the counter's gain, on top of the bed's dial: 0..1.1.
+--- Zero is a real zero -- the counter is stopped, not played at -inf.
+function AB.geigerTrim()
+    return AB.geigerVolume() / 10
 end
 
 --- Play one of the reactor's sounds at the current volume, returning the
@@ -459,12 +498,20 @@ function AB.update(state, dt, ctx)
     -- at 10, 0.1 s at 100), so the hand-over to the trains is seamless.  Above
     -- it the rate comes from GEIGER_RUNGS and the level from geiger_gain.
     a.geigerT = a.geigerT - dt
-    if fission >= GEIGER_CONTINUOUS then
+    local trim = AB.geigerTrim()
+    if trim <= 0 then
+        -- the counter's dial is at zero: stop the channel rather than play it
+        -- silent, so the train is not left looping behind the mix
+        if a.geigerCh then
+            AB.fade(a.geigerCh, 260)
+            a.geigerCh, a.geigerName, a.geigerGain, a.geigerRung = nil, nil, nil, nil
+        end
+    elseif fission >= GEIGER_CONTINUOUS then
         -- one rung per band; swapping stops the old train and starts the new
         -- one, and the crossfade hides the join
         local at = geiger_rung(fission, a.geigerRung)
         local name = "geiger_r" .. (at - 1)
-        local gain = geiger_gain(fission)
+        local gain = geiger_gain(fission) * trim
         -- the engine cannot re-level a playing channel, so a gain step is a
         -- restart: quantised above, it happens a handful of times across the
         -- whole range rather than every tick
@@ -485,7 +532,7 @@ function AB.update(state, dt, ctx)
             -- and below that the cold core clicks on its own slow clock
             local iv = clamp(10.0 / math.max(fission, 1.0), 0.1, 10.0)
             a.geigerT = iv * (0.9 + 0.2 * math.random())
-            AB.play("geiger_tick", false, GEIGER_TICK_GAIN)
+            AB.play("geiger_tick", false, GEIGER_TICK_GAIN * trim)
         end
     end
 

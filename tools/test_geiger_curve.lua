@@ -158,30 +158,37 @@ local function horns(ps)
     return w, c
 end
 
--- the safe limit is 5000, so 5000 is the first fission that calls for the horn
-local w, c = horns(tick({ fission = 5000, stability = 100 }))
-ok(w == 1 and c == 0, "5000 trips the warning", "warn " .. w .. " crit " .. c)
-w, c = horns(tick({ fission = 4999, stability = 100 }))
+-- The thresholds come from the module (AB.ALARM), not from a copy here: she
+-- retunes them by hand, and a test that pins stale numbers fails for the wrong
+-- reason.  What is asserted is the *relationship*, which is the intent.
+local AL = AB.ALARM
+local w, c = horns(tick({ fission = AL.danger, stability = 100 }))
+ok(w == 1 and c == 0, "the safe limit itself trips the warning", "warn " .. w .. " crit " .. c)
+w, c = horns(tick({ fission = math.floor(AL.danger - 1), stability = 100 }))
 ok(w == 0 and c == 0, "just under the safe limit is silent", "warn " .. w .. " crit " .. c)
-w, c = horns(tick({ fission = 300, stability = 40 }))
-ok(w == 1 and c == 0, "stability 40 is a warning")
-w, c = horns(tick({ fission = 300, stability = 20 }))
-ok(c == 1, "stability 20 is critical", "warn " .. w .. " crit " .. c)
+w, c = horns(tick({ fission = 300, stability = AL.stab - 1 }))
+ok(w == 1 and c == 0, "one point under the stability line warns",
+   "at " .. (AL.stab - 1) .. ", warn " .. w)
+w, c = horns(tick({ fission = 300, stability = AL.stab + 5 }))
+ok(w == 0, "above the stability line is silent", "at " .. (AL.stab + 5))
+w, c = horns(tick({ fission = 300, stability = AL.stabCrit }))
+ok(c == 1, "the critical stability line is critical", "warn " .. w .. " crit " .. c)
 
 -- independent: a runaway is both, in the same second, and neither hides the other
-w, c = horns(tick({ fission = 12000, stability = 100 }))
+local critFission = AL.danger * AL.fissionCrit
+w, c = horns(tick({ fission = critFission, stability = 100 }))
 ok(w == 1 and c == 1, "warning and critical are independent voices",
-   "warn " .. w .. " crit " .. c)
+   "at " .. critFission .. ": warn " .. w .. " crit " .. c)
 
-w, c = horns(tick({ fission = 12000, stability = 20 }))
+w, c = horns(tick({ fission = critFission, stability = AL.stabCrit }))
 ok(w == 1 and c == 1, "both still fire when both lines are crossed twice over")
 
-w, c = horns(tick({ fission = 300, stability = 60 }))
+w, c = horns(tick({ fission = 300, stability = 100 }))
 ok(w == 0 and c == 0, "a healthy plant is silent")
 
 -- while the condition holds the horn repeats on its cooldown, and only stops
 -- when the condition does
-local held = { fission = 6000, stability = 100, water = 60, pumpShare = 0.6, heat = 300,
+local held = { fission = AL.danger + 1000, stability = 100, water = 60, pumpShare = 0.6, heat = 300,
                audio = { bedT = 0.25, geigerT = 0, breachT = 0.6, layers = {}, vol = 10 } }
 local stamps = {}
 for i = 1, 700 do       -- 35 s at 50 ms
@@ -231,6 +238,64 @@ ok(ticked, "a broken core still ticks -- decay heat is a real reading")
 -- The guarded engine call is only worth having if its catch corrects.  Three
 -- shapes of StopChannel: normal, a build that refuses the fade argument, and
 -- one that cannot stop the channel at all.
+print("== the counter's own dial ==")
+local function counterAt(fission, dial)
+    Hyperspace.metaVariables.lily_aux_geiger_volume = dial
+    local ps = tick({ fission = fission, stability = 100 })
+    local seen, vol = 0, nil
+    for _, p in ipairs(ps) do
+        if p.name:find("^lily_aux_geiger_r") then seen = seen + 1; vol = p.vol end
+    end
+    return seen, vol
+end
+
+local seen, vol = counterAt(2000, 10)
+ok(seen == 1 and math.abs(vol / 0.5 - 0.40) < 0.021,
+   "at the default dial the band plays the seated level", string.format("%.2f", (vol or 0) / 0.5))
+seen, vol = counterAt(2000, 5)
+ok(seen == 1 and math.abs(vol / 0.5 - 0.20) < 0.021,
+   "half dial halves the counter", string.format("%.2f", (vol or 0) / 0.5))
+seen, vol = counterAt(2000, 11)
+ok(seen == 1 and math.abs(vol / 0.5 - 0.44) < 0.021,
+   "a tenth above mastered is a tenth louder", string.format("%.2f", (vol or 0) / 0.5))
+seen = counterAt(2000, 0)
+ok(seen == 0, "zero means the counter is not played at all")
+
+-- a running train is stopped when the dial is turned to zero, not left looping
+Hyperspace.metaVariables.lily_aux_geiger_volume = 10
+local dialed = { fission = 2000, stability = 100, water = 60, pumpShare = 0.6, heat = 300,
+                 audio = { bedT = 0.25, geigerT = 0, breachT = 0.6, layers = {}, vol = 10 } }
+for i = 1, 3 do
+    dialed.audio.bedT = 0.25
+    AB.update(dialed, 0.05, { pwr = 4, maxPwr = 4, output = 3, nominal = 4,
+                              health = 100, maxHealth = 100, heat = 300, zone = 3, broken = false })
+end
+local had = dialed.audio.geigerCh ~= nil
+Hyperspace.metaVariables.lily_aux_geiger_volume = 0
+dialed.audio.bedT = 0.25
+played = {}
+AB.update(dialed, 0.05, { pwr = 4, maxPwr = 4, output = 3, nominal = 4,
+                          health = 100, maxHealth = 100, heat = 300, zone = 3, broken = false })
+local still = 0
+for _, p in ipairs(played) do if p.name:find("^lily_aux_geiger_") then still = still + 1 end end
+ok(had and dialed.audio.geigerCh == nil and still == 0,
+   "turning it to zero stops the train that was playing")
+
+-- the tick path (below 100 fission) honours the same dial
+Hyperspace.metaVariables.lily_aux_geiger_volume = 0
+local ticks = 0
+local cold = { fission = 50, stability = 100, water = 60, pumpShare = 0.6, heat = 300,
+               audio = { bedT = 0.25, geigerT = 0, breachT = 0.6, layers = {}, vol = 10 } }
+for i = 1, 200 do
+    cold.audio.bedT = 0.25
+    played = {}
+    AB.update(cold, 0.05, { pwr = 4, maxPwr = 4, output = 3, nominal = 4,
+                            health = 100, maxHealth = 100, heat = 300, zone = 3, broken = false })
+    for _, p in ipairs(played) do if p.name == "lily_aux_geiger_tick" then ticks = ticks + 1 end end
+end
+ok(ticks == 0, "a silent counter does not tick either", ticks .. " ticks in 10 s")
+Hyperspace.metaVariables.lily_aux_geiger_volume = 10
+
 print("== the fade's catch ==")
 local realStop = Hyperspace.Sounds.StopChannel
 local calls = {}
