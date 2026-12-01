@@ -326,13 +326,11 @@ local BTN_TOGGLES = { auto = true, ["1"] = true, ["2"] = true, ["3"] = true, ["4
 -- CRT trace phase, advanced once per tick so the scope animates
 local oscPhase = 0
 
--- Nuke shot in flight, and the blast it left queued: both are touched from the
--- ship loop, so they have to be declared above it
-local pendingNuke = nil
--- how long to wait for an impact event before landing the warhead anyway: a
--- missile crosses the screen in about a second, so 1.6 s is arrival plus slack
-local NUKE_FLIGHT_MAX = 1.6
-local pendingBlast = nil
+-- The warhead carries its own payload: Multiverse's userdata_table hangs a Lua
+-- table off the projectile object itself, so nothing outside the shot knows
+-- anything about it and there is no in-flight bookkeeping to go stale.
+local userdata_table = mods.multiverse and mods.multiverse.userdata_table
+local NUKE_NS = "mods.lilyinno.auxreactor"
 
 -- Explosion animation tracking
 local reactAnimations = {}
@@ -2244,47 +2242,6 @@ local function reactor_ship_loop(shipManager)
     heat, water = mods.lilyinno.auxreactor.updateAbilities(shipManager, state, dt, heat, water)
     -- sound bed, alarms and the effects that repeat while an ability is held
     mods.lilyinno.auxreactor.updateFx(shipManager, state, dt, heat, fission)
-    if pendingNuke then
-        local pn = pendingNuke
-        pn.t = (pn.t or 0) + dt
-        -- ---- how close is the warhead to where it was aimed ----
-        -- Not steering: a shot's miss is an accuracy-versus-evasion roll, not a
-        -- bad heading, so the answer is the blueprint's accuracyMod (set to 100,
-        -- always hits).  This only measures the gap, to know when to fire.
-        local shot = pn.shot
-        if shot and not shot.dead then
-            pcall(function()
-                local pos = shot.position
-                local dx, dy = pn.to.x - pos.x, pn.to.y - pos.y
-                pn.dist = math.sqrt(dx * dx + dy * dy)
-            end)
-        end
-        -- The blast is ours to fire.  The impact hooks have never raised for a
-        -- projectile spawned outside a weapon, so waiting for one means a dud;
-        -- arriving inside a hull's width, or running out of patience, is the
-        -- trigger.  Detonating through DamageArea also means the warhead is not
-        -- stopped by a Zoltan bubble the way a physical impact would be.
-        local arrived = (pn.dist or 1e9) < 26
-        if arrived or pn.t > NUKE_FLIGHT_MAX then
-            if shot then pcall(function() shot.dead = true end) end
-            pendingBlast = { heat = pn.heat, fission = pn.fission, room = pn.room, maxed = pn.maxed }
-            pendingNuke = nil
-            mods.lilyinno.auxreactor.nukeShots = {}
-            mods.lilyinno.auxreactor.nukeMark = nil
-            mods.lilyinno.auxreactor.nukeTrace(arrived and "detonating on arrival"
-                or "detonating on the timer")
-        end
-    end
-    if pendingBlast and shipManager.iShipId == 0 then
-        local blast = pendingBlast
-        pendingBlast = nil
-        local enemyShip = Hyperspace.ships.enemy
-        if enemyShip then
-            pcall(function() Hyperspace.Sounds:PlaySoundMix("explosionNuke", -1, false) end)
-            triggerExplosion(enemyShip, blast.fission, blast.heat, blast.room, blast.maxed)
-        end
-    end
-
     -- ===== CORE STABILITY: degradation, recovery & events =====
     local stability = state.stability or STABILITY_MAX
     local rodSpeedAbs = math.abs(state.rodSpeed or 0)
@@ -2950,51 +2907,36 @@ local function ability_nuke(shipManager, state)
     local bp = Hyperspace.Blueprints:GetWeaponBlueprint("LILY_AUX_REACTOR_NUKE")
     local space = Hyperspace.App.world.space
 
+    if not userdata_table then
+        -- no place to put the payload: the shot would be a dud, so skip the
+        -- flight and hit the room that was aimed at
+        triggerExplosion(enemy, fission, heat, roomId, maxed)
+        return
+    end
+
     if bp and space then
         -- Lua 5.4 dropped math.atan2; atan(y, x) is the same function
         local heading = math.atan(to.y - from.y, to.x - from.x)
         local shot = space:CreateMissile(bp, from, 0, shipManager.iShipId, to, 1, heading)
         if shot then
-            -- the warhead carries its payload: the numbers are stored against the
-            -- projectile's id (and its id is branded into hitSolidSound, which is
-            -- a plain writable string, so the impact hook can recognise the shot
-            -- even if the id lookup ever comes up empty).  The launch sound is
-            -- played here too: a projectile created outside a weapon never runs
-            -- the weapon's fire path.
+            -- The warhead flies; the blast is the impact event's job.  The shot
+            -- carries its own payload -- heat, fission, whether the aether rod
+            -- fired it -- in a Lua table hung off the projectile, plus the +100
+            -- accuracy that makes it land.
             pcall(function()
-                local key = shot.selfId or "no-id"
-                local mark = "lily-nuke/" .. tostring(key)
-                local payload = {
-                    heat = heat, fission = fission, room = roomId, maxed = maxed
-                }
-                mods.lilyinno.auxreactor.nukeShots = mods.lilyinno.auxreactor.nukeShots or {}
-                -- filed under both handles: the id if the engine gave us one,
-                -- and the brand, so a nil id cannot lose the payload
-                mods.lilyinno.auxreactor.nukeShots[key] = payload
-                mods.lilyinno.auxreactor.nukeShots[mark] = payload
-                mods.lilyinno.auxreactor.nukeMark = mark
-                shot.hitSolidSound = mark
-                -- accuracy is a roll against the target's evasion: +100 on the
-                -- live projectile's custom damage is what makes the warhead
-                -- land every time (a blueprint value is not enough -- a shot
-                -- spawned outside a weapon can still miss)
-                pcall(function()
-                    local cd = shot.extend.customDamage
-                    cd.accuracyMod = cd.accuracyMod + 100
-                end)
-                mods.lilyinno.auxreactor.nukeTraceN = 0
-                mods.lilyinno.auxreactor.nukeTrace("fired id=" .. tostring(key)
-                    .. " room=" .. tostring(roomId))
-                Hyperspace.Sounds:PlaySoundMix("nukeMissileLaunch", -1, false)
+                userdata_table(shot, NUKE_NS).nukedata =
+                    { heat = heat, fission = fission, maxed = maxed }
+                local cd = shot.extend.customDamage
+                cd.accuracyMod = cd.accuracyMod + 100
             end)
-            pendingNuke = { heat = heat, fission = fission, room = roomId, t = 0, maxed = maxed,
-                            shot = shot, to = to }
+            Hyperspace.Sounds:PlaySoundMix("nukeMissileLaunch", -1, false)
         else
-            -- the spawn was refused: land the warhead anyway rather than swallow it
-            pendingBlast = { heat = heat, fission = fission, room = roomId, maxed = maxed }
+            -- the spawn was refused: land the warhead anyway rather than
+            -- swallow it, in the room it was aimed at
+            triggerExplosion(enemy, fission, heat, roomId, maxed)
         end
     else
-        pendingBlast = { heat = heat, fission = fission, room = roomId, maxed = maxed }
+        triggerExplosion(enemy, fission, heat, roomId, maxed)
     end
 
     -- the core is out of the housing, so the housing is scrap: no level is
@@ -3036,84 +2978,44 @@ local function ability_nuke(shipManager, state)
     state.pumpStalled = nil
 end
 
---- The ejected core detonates where its missile lands.  The blast is queued and
---- fired from the ship loop: calling DamageArea from inside a DAMAGE_AREA hook
---- re-enters the damage system mid-event.
---- Recognise our warhead among the shots landing on a ship and recover the
---- payload stored when it was fired.  Returns the payload (and consumes it) or
---- nil.  Written as a module function so the two impact events can share it.
-function mods.lilyinno.auxreactor.nukeImpact(projectile)
-    if not projectile then return nil end
-    local out = nil
+--- The ejected core detonates where its own missile lands.
+--- The event hands over the ship that was hit and the point of impact, so the
+--- room is read from the impact rather than remembered from the launch, and the
+--- payload is whatever was filed against the projectile's id.  Both area-damage
+--- events call this: whichever arrives first takes the payload, the other finds
+--- nothing and does nothing.
+local function nukeHit(ship, projectile, location)
+    if not (ship and projectile and location and userdata_table) then return end
+    local ud = nil
+    pcall(function() ud = userdata_table(projectile, NUKE_NS) end)
+    local payload = ud and ud.nukedata
+    if not payload then return end
+    ud.nukedata = nil
+    local shipManager = Hyperspace.ships(ship.iShipId)
+    if not (shipManager and shipManager.ship) then return end
+    local roomId = ship.ship:GetSelectedRoomId(location.x, location.y, true)
+    if not roomId or roomId < 0 then
+        -- down on the hull between rooms: land it anyway, in a room, because a
+        -- warhead that hits and does nothing is worse than one aimed badly
+        local c = shipManager:GetRandomRoomCenter()
+        roomId = c and ship.ship:GetSelectedRoomId(c.x, c.y, true) or roomId
+    end
+    -- the damage system re-enters this handler for the blast's own area hit,
+    -- which is harmless: the payload is already gone
     pcall(function()
-        local shots = mods.lilyinno.auxreactor.nukeShots
-        if not shots then return end
-        local id = projectile.selfId
-        local mark = projectile.hitSolidSound
-        local data = shots[id]
-        if not data and mark then data = shots[mark] end
-        if data then
-            if id then shots[id] = nil end
-            if mark then shots[mark] = nil end
-            mods.lilyinno.auxreactor.nukeMark = nil
-            out = data
-        end
+        triggerExplosion(shipManager, payload.fission, payload.heat, roomId, payload.maxed)
     end)
-    return out
 end
 
---- A capped trace of what the impact events actually carry.  The warhead has
---- been landing for one point of damage without a blast, so the interesting
---- question is whether the event fires at all and whether the id and the brand
---- survive to it; twelve lines of log answer both without flooding the file.
-function mods.lilyinno.auxreactor.nukeTrace(msg)
-    local n = mods.lilyinno.auxreactor.nukeTraceN or 0
-    if n >= 12 then return end
-    mods.lilyinno.auxreactor.nukeTraceN = n + 1
-    print("[lily-aux] nuke: " .. msg)
-end
-
--- DAMAGE_AREA (about to hit) and DAMAGE_AREA_HIT (hit) both carry the projectile;
--- whichever fires first takes the payload and the other finds the table empty.
 script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA,
     function(ship, projectile, location, damage, forceHit, shipFriendlyFire)
-        if pendingNuke then
-            local id, mark = "err", "err"
-            pcall(function() id = tostring(projectile and projectile.selfId) end)
-            pcall(function() mark = tostring(projectile and projectile.hitSolidSound) end)
-            mods.lilyinno.auxreactor.nukeTrace(string.format(
-                "AREA ship=%s id=%s mark=%s watch=%s",
-                tostring(ship and ship.iShipId), id, mark,
-                tostring(mods.lilyinno.auxreactor.nukeMark)))
-        end
-        if pendingNuke and ship and ship.iShipId == 1 then
-            local data = mods.lilyinno.auxreactor.nukeImpact(projectile)
-            if data then
-                pendingBlast = data
-                pendingNuke = nil
-            end
-        end
+        if not shipFriendlyFire then nukeHit(ship, projectile, location) end
         return Defines.Chain.CONTINUE, forceHit, shipFriendlyFire
     end)
 
 script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA_HIT,
     function(ship, projectile, location, damage, shipFriendlyFire)
-        if pendingNuke then
-            local id, mark = "err", "err"
-            pcall(function() id = tostring(projectile and projectile.selfId) end)
-            pcall(function() mark = tostring(projectile and projectile.hitSolidSound) end)
-            mods.lilyinno.auxreactor.nukeTrace(string.format(
-                "HIT ship=%s id=%s mark=%s watch=%s",
-                tostring(ship and ship.iShipId), id, mark,
-                tostring(mods.lilyinno.auxreactor.nukeMark)))
-        end
-        if pendingNuke and ship and ship.iShipId == 1 then
-            local data = mods.lilyinno.auxreactor.nukeImpact(projectile)
-            if data then
-                pendingBlast = data
-                pendingNuke = nil
-            end
-        end
+        if not shipFriendlyFire then nukeHit(ship, projectile, location) end
         return Defines.Chain.CONTINUE
     end)
 

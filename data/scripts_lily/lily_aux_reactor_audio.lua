@@ -57,6 +57,21 @@ local MIN_FISSION = C.MIN_FISSION or 0.1
 local GEIGER_CONTINUOUS = 100
 local GEIGER_MARKS = { 100, 250, 600, 1500, 4000 }   -- fission -> train rung
 
+-- Loudness of the counter, which is not the same curve as its rate.  A single
+-- click at low fission has to be audible; the continuous band should sit
+-- *behind* the plant while the core is healthy and come back up only as it runs
+-- at its safe limit.  Two numbers: DEFAULT volume in the nominal band, CEILING
+-- at and past the danger limit.
+local GEIGER_NOMINAL = 1000        -- top of the healthy band, fission
+local GEIGER_QUIET = 0.30          -- gain while the core is nominal
+local GEIGER_LOUD = 1.00           -- gain at the safe limit and beyond
+local GEIGER_TICK_GAIN = 0.75      -- single clicks below 100: audible, not alarm
+
+-- The siren is an event, not a loop: once when the plant goes out of limits,
+-- then quiet until it has been calm for a while.
+local ALARM_STAB = 30              -- stability below this counts as an alarm
+local ALARM_COOLDOWN = 20.0        -- s before it may sound again
+
 local LOG10 = 1 / math.log(10)
 local CYCLE = 4.0
 
@@ -163,7 +178,7 @@ end
 --- Play one of the reactor's sounds at the current volume, returning the
 --- channel so a caller can fade it out later.  `loop` is for the alarm and rod
 --- channels; the bed owns its own cycle clock.
-function AB.play(name, loop)
+function AB.play(name, loop, gain)
     local v = AB.volume()
     if v <= 0 then return end
     -- Ten is the default and passes -1: the file plays at its own level, which
@@ -173,6 +188,13 @@ function AB.play(name, loop)
     -- 0.5 -- hence v/20, which puts ten at the same loudness as -1 and makes
     -- every step a tenth of the file's level either way.
     local vol = (v == 10) and -1 or (v / 20)
+    if gain then
+        -- a layer's own loudness on top of the dial.  -1 means "the file's own
+        -- level", which the engine cannot scale, so a gain always pins one.
+        local base = (v == 10) and 0.5 or (v / 20)
+        vol = clamp(base * gain, 0.0, 1.0)
+        if vol <= 0.001 then return end
+    end
     return Hyperspace.Sounds:PlaySoundMix(AB.PREFIX .. name, vol, loop)
 end
 
@@ -182,7 +204,10 @@ end
 --- same key silently replaced this one -- every layer stop then indexed a
 --- channel number as if it were the reactor state and threw.
 function AB.fade(channel, fadeMs)
-    if not channel or channel <= 0 then return end
+    -- A channel handle is not a small positive id: the engine hands back a
+    -- large negative integer, so a `> 0` guard silently discards every handle
+    -- and nothing is ever stopped.  Only nil and 0 mean "no channel".
+    if channel == nil or channel == 0 then return end
     pcall(function() Hyperspace.Sounds:StopChannel(channel, fadeMs) end)
 end
 
@@ -288,6 +313,23 @@ local function rad_activity(state, ctx)
     return math.sqrt(ratio) * clamp(sev, 0.0, 1.0)
 end
 
+--- Loudness of the counter for a given fission, quantised to a step so the
+--- engine is not asked to re-level a channel it is already playing more often
+--- than it has to be (a step change restarts the train).
+local function geiger_gain(fission)
+    local g
+    if fission <= GEIGER_CONTINUOUS then
+        g = GEIGER_QUIET + 0.25      -- the first continuous rung reads a little
+    elseif fission <= GEIGER_NOMINAL then
+        local t = (fission - GEIGER_CONTINUOUS) / (GEIGER_NOMINAL - GEIGER_CONTINUOUS)
+        g = GEIGER_QUIET + 0.25 * (1 - t) * 0.6
+    else
+        local t = clamp((fission - GEIGER_NOMINAL) / math.max(DANGER - GEIGER_NOMINAL, 1), 0.0, 1.0)
+        g = GEIGER_QUIET + (GEIGER_LOUD - GEIGER_QUIET) * t
+    end
+    return math.floor(g / 0.06 + 0.5) * 0.06
+end
+
 --- Called once per tick from updateFx, which already knows the tick's heat,
 --- fission and danger zone.  Kept in one place so every cadence below is
 --- visible together.
@@ -360,23 +402,27 @@ function AB.update(state, dt, ctx)
             if fission >= GEIGER_MARKS[i] then at = i end
         end
         local name = "geiger_r" .. (at - 1)
-        if a.geigerName ~= name then
+        local gain = geiger_gain(fission)
+        -- the engine cannot re-level a playing channel, so a gain step is a
+        -- restart: quantised above, it happens a handful of times across the
+        -- whole range rather than every tick
+        if a.geigerName ~= name or a.geigerGain ~= gain then
             if a.geigerCh then AB.fade(a.geigerCh, 260) end
-            a.geigerCh = AB.play(name, true)
-            a.geigerName = name
+            a.geigerCh = AB.play(name, true, gain)
+            a.geigerName, a.geigerGain = name, gain
         end
         a.geigerT = 0
     else
         if a.geigerCh then
             AB.fade(a.geigerCh, 260)
-            a.geigerCh, a.geigerName = nil, nil
+            a.geigerCh, a.geigerName, a.geigerGain = nil, nil, nil
         end
         if a.geigerT <= 0 then
             -- ten clicks a second at fission 100, one every ten seconds at 1,
             -- and below that the cold core clicks on its own slow clock
             local iv = clamp(10.0 / math.max(fission, 1.0), 0.1, 10.0)
             a.geigerT = iv * (0.9 + 0.2 * math.random())
-            sound("geiger_tick")
+            AB.play("geiger_tick", false, GEIGER_TICK_GAIN)
         end
     end
 
@@ -400,21 +446,21 @@ function AB.update(state, dt, ctx)
     -- ---- alarms: two stages, and both stop the moment the plant is calm ----
     -- 1.52 s warning every 2.4 s; 4.00 s critical every 5.0 s (the file is
     -- 4 s long, so it is separated by a whole second of silence).
-    if ctx.zone >= 6 or state.destabilized then
-        a.warnGo = 0
-        a.critGo = (a.critGo or 0) - dt
-        if a.critGo <= 0 then
-            a.critGo = 5.0
-            sound("crit")
-        end
-    elseif ctx.zone >= 5 then
-        a.warnGo = (a.warnGo or 0) - dt
-        if a.warnGo <= 0 then
-            a.warnGo = 2.4
-            sound("warn")
-        end
-    else
-        a.warnGo, a.critGo = 0, 0
+    -- The siren sounds on the way into trouble and then stays quiet: an alarm
+    -- that repeats while the needle flickers just teaches the ear to ignore it.
+    -- Re-armed only by a genuinely calm plant, and never twice inside the
+    -- cooldown, so a fluctuation cannot make it stutter.
+    a.alarmCd = math.max(0, (a.alarmCd or 0) - dt)
+    local tooHot = fission > DANGER
+    local tooLoose = (state.stability or STABILITY_MAX) < ALARM_STAB
+    local danger = tooHot or tooLoose or state.destabilized or (ctx.zone or 0) >= 6
+    if danger and not a.alarmOn and a.alarmCd <= 0 then
+        a.alarmOn = true
+        a.alarmCd = ALARM_COOLDOWN
+        AB.play((a.critNext and "crit" or "warn"))
+        a.critNext = not a.critNext
+    elseif not danger then
+        a.alarmOn = false
     end
 end
 
