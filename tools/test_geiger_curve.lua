@@ -202,5 +202,36 @@ ok(not core, "a broken core has no hum")
 ok(not mains, "a broken core feeds no mains")
 ok(ticked, "a broken core still ticks -- decay heat is a real reading")
 
+-- The guarded engine call is only worth having if its catch corrects.  Three
+-- shapes of StopChannel: normal, a build that refuses the fade argument, and
+-- one that cannot stop the channel at all.
+print("== the fade's catch ==")
+local realStop = Hyperspace.Sounds.StopChannel
+local calls = {}
+
+calls = {}
+Hyperspace.Sounds.StopChannel = function(_, ch, fadeMs)
+    calls[#calls + 1] = fadeMs
+end
+AB.fade(-123, 260)
+ok(#calls == 1, "the fade form is used when the engine takes it")
+
+calls = {}
+Hyperspace.Sounds.StopChannel = function(_, ch, fadeMs)
+    if fadeMs ~= nil then error("no such argument") end
+    calls[#calls + 1] = 0
+end
+AB.fade(-123, 260)
+ok(#calls == 1, "a fadeless build still stops the layer", "plain stop after the throw")
+
+calls = {}
+Hyperspace.Sounds.StopChannel = function() error("channel is gone") end
+local before = AB.fadeFailures or 0
+AB.fade(-123, 260)
+ok((AB.fadeFailures or 0) == before + 1, "a dead handle is counted, not swallowed",
+   tostring(AB.fadeFailures))
+
+Hyperspace.Sounds.StopChannel = realStop
+
 print(string.format("\n%d checks, %d failed", CHECK, FAIL))
 os.exit(FAIL == 0 and 0 or 1)

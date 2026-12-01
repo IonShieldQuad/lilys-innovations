@@ -35,7 +35,14 @@ local function runSystemsAppend()
         if blueprint.name == "shipBlueprint" then
             local layoutString = blueprint.attrs.layout --find the layout so we can read the text file later
             local a = nil
-            pcall(function() a = mod.vfs.pkg:read("/data/" .. layoutString .. ".txt") end)
+            -- A failed read used to be swallowed, so a ship quietly got no
+            -- room or door data and the bug surfaced three steps downstream.
+            -- Name it instead: a layout that cannot be read is a broken ship.
+            local readOk, readErr = pcall(function() a = mod.vfs.pkg:read("/data/" .. layoutString .. ".txt") end)
+            if not readOk or not a then
+                print("[lilyinno] blueprints: layout text unavailable for "
+                      .. tostring(layoutString) .. " (" .. tostring(readErr) .. ")")
+            end
             if a then
                 local roomList = {}
                 for idx, x, y, w, h in string.gmatch(a, "ROOM%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)") do

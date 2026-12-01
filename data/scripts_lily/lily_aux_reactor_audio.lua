@@ -235,7 +235,17 @@ function AB.fade(channel, fadeMs)
     -- large negative integer, so a `> 0` guard silently discards every handle
     -- and nothing is ever stopped.  Only nil and 0 mean "no channel".
     if channel == nil or channel == 0 then return end
-    pcall(function() Hyperspace.Sounds:StopChannel(channel, fadeMs) end)
+    if pcall(function() Hyperspace.Sounds:StopChannel(channel, fadeMs) end) then return end
+    -- The fade form was refused.  A plain stop still silences it, so take it;
+    -- a layer that keeps playing under its replacement is a doubling, not a
+    -- cosmetic miss.  Only if both forms fail is the handle genuinely dead,
+    -- and then it is counted out loud rather than swallowed.
+    if pcall(function() Hyperspace.Sounds:StopChannel(channel) end) then return end
+    AB.fadeFailures = (AB.fadeFailures or 0) + 1
+    if AB.fadeFailures == 1 or AB.fadeFailures % 50 == 0 then
+        print("[lily_aux] StopChannel failed on " .. tostring(channel) .. " ("
+              .. AB.fadeFailures .. "x); that layer is still playing")
+    end
 end
 
 local function sound(name)
