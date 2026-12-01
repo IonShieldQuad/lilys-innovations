@@ -149,46 +149,72 @@ ok(count == 1, "no restart while the needle wobbles on a mark",
    count .. " distinct train(s)")
 
 print("== the horn ==")
-local plays = tick({ fission = 4300, stability = 100 })   -- 0.86 x danger
-local warned = false
-for _, p in ipairs(plays) do
-    if p.name == "lily_aux_warn" or p.name == "lily_aux_crit" then warned = true end
-end
-ok(warned, "high fission trips the horn at 0.86 x danger")
-
-plays = tick({ fission = 300, stability = 40 })           -- the label ladder's warning line
-warned = false
-for _, p in ipairs(plays) do
-    if p.name == "lily_aux_warn" or p.name == "lily_aux_crit" then warned = true end
-end
-ok(warned, "stability 40 trips the horn")
-
-plays = tick({ fission = 300, stability = 60 })
-local quiet = true
-for _, p in ipairs(plays) do
-    if p.name == "lily_aux_warn" or p.name == "lily_aux_crit" then quiet = false end
-end
-ok(quiet, "a healthy plant is silent")
-
--- a condition that is still true repeats; one inside the cooldown does not
-local state = { fission = 4300, stability = 100, water = 60, pumpShare = 0.6, heat = 300,
-                audio = { bedT = 0.25, geigerT = 0, breachT = 0.6, layers = {}, vol = 10 } }
-local fired, repeats = 0, 0
-for i = 1, 1400 do   -- 70 s at 50 ms
-    state.audio.bedT = 0.25
-    local ps = {}
-    played = {}
-    AB.update(state, 0.05, { pwr = 4, maxPwr = 4, output = 3, nominal = 4,
-                             health = 100, maxHealth = 100, heat = 300, zone = 3, broken = false })
-    ps = played
+local function horns(ps)
+    local w, c = 0, 0
     for _, p in ipairs(ps) do
-        if p.name == "lily_aux_warn" or p.name == "lily_aux_crit" then
-            if fired == 0 then fired = i else repeats = repeats + 1 end
-        end
+        if p.name == "lily_aux_warn" then w = w + 1 end
+        if p.name == "lily_aux_crit" then c = c + 1 end
     end
+    return w, c
 end
-ok(fired > 0, "the horn fires", "tick " .. fired)
-ok(repeats >= 1, "a held condition repeats", repeats .. " repeat(s) in 70 s")
+
+-- the safe limit is 5000, so 5000 is the first fission that calls for the horn
+local w, c = horns(tick({ fission = 5000, stability = 100 }))
+ok(w == 1 and c == 0, "5000 trips the warning", "warn " .. w .. " crit " .. c)
+w, c = horns(tick({ fission = 4999, stability = 100 }))
+ok(w == 0 and c == 0, "just under the safe limit is silent", "warn " .. w .. " crit " .. c)
+w, c = horns(tick({ fission = 300, stability = 40 }))
+ok(w == 1 and c == 0, "stability 40 is a warning")
+w, c = horns(tick({ fission = 300, stability = 20 }))
+ok(c == 1, "stability 20 is critical", "warn " .. w .. " crit " .. c)
+
+-- independent: a runaway is both, in the same second, and neither hides the other
+w, c = horns(tick({ fission = 12000, stability = 100 }))
+ok(w == 1 and c == 1, "warning and critical are independent voices",
+   "warn " .. w .. " crit " .. c)
+
+w, c = horns(tick({ fission = 12000, stability = 20 }))
+ok(w == 1 and c == 1, "both still fire when both lines are crossed twice over")
+
+w, c = horns(tick({ fission = 300, stability = 60 }))
+ok(w == 0 and c == 0, "a healthy plant is silent")
+
+-- while the condition holds the horn repeats on its cooldown, and only stops
+-- when the condition does
+local held = { fission = 6000, stability = 100, water = 60, pumpShare = 0.6, heat = 300,
+               audio = { bedT = 0.25, geigerT = 0, breachT = 0.6, layers = {}, vol = 10 } }
+local stamps = {}
+for i = 1, 700 do       -- 35 s at 50 ms
+    held.audio.bedT = 0.25
+    played = {}
+    AB.update(held, 0.05, { pwr = 4, maxPwr = 4, output = 3, nominal = 4,
+                            health = 100, maxHealth = 100, heat = 300, zone = 3, broken = false })
+    local got = 0
+    for _, p in ipairs(played) do if p.name == "lily_aux_warn" then got = got + 1 end end
+    if got > 0 then stamps[#stamps + 1] = i * 0.05 end
+end
+local gapOK, gapMin, gapMax = true, 99, 0
+for i = 2, #stamps do
+    local g = stamps[i] - stamps[i - 1]
+    if g < gapMin then gapMin = g end
+    if g > gapMax then gapMax = g end
+    if math.abs(g - 5.5) > 0.2 then gapOK = false end
+end
+ok(#stamps >= 5, "a still-true warning keeps repeating", #stamps .. " in 35 s")
+ok(gapOK, "and repeats on the 5.5 s cooldown", string.format("%.2f..%.2f s", gapMin, gapMax))
+
+-- leaving the zone stops it
+held.fission, held.stability = 300, 60
+local after = 0
+for i = 1, 200 do
+    held.audio.bedT = 0.25
+    played = {}
+    AB.update(held, 0.05, { pwr = 4, maxPwr = 4, output = 3, nominal = 4,
+                            health = 100, maxHealth = 100, heat = 300, zone = 3, broken = false })
+    local ww = horns(played)
+    after = after + ww
+end
+ok(after == 0, "a calm plant takes the horn away", after .. " in 10 s")
 
 print("== broken reactor ==")
 plays = tick({ fission = 3000, stability = 100, broken = true, heat = 500 })

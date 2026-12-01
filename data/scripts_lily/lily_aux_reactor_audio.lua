@@ -89,10 +89,13 @@ local GEIGER_LOUD = 1.00           -- gain at and past GEIGER_SCREAM
 -- this reactor only reaches on the way into a meltdown, so the high-fission
 -- horn was dead code.  Reported: "the warning alarms don't work".
 local ALARM_STAB = 50              -- stability: the label ladder's warning line
-local ALARM_FISSION = 0.80         -- share of FISSION_DANGER that trips the horn
+local ALARM_STAB_CRIT = 25         -- and the line where the plant is already lost
+local ALARM_FISSION = 1.00         -- share of FISSION_DANGER that trips the horn:
+                                   --  1.0 = the safe limit itself, not a margin
+                                   --  above it (the old 0.80 fired at 4000)
+local ALARM_FISSION_CRIT = 2.00    -- runaway: twice the safe limit
 local ALARM_ZONE = 5               -- heat zone id: 5 = red/danger, 6 = meltdown
-local ALARM_COOLDOWN = 20.0        -- s before the horn may sound again
-local ALARM_REPEAT = 30.0          -- s a still-true condition waits for a repeat
+local ALARM_COOLDOWN = 5.5         -- s between repeats of one alarm while it holds
 
 local LOG10 = 1 / math.log(10)
 local CYCLE = 4.0
@@ -262,6 +265,8 @@ end
 --- clean instead of mid-way through a stale one.
 local function reset(a)
     a.bedT, a.geigerT, a.breachT = 0, 0, 0
+    -- a stopped plant's alarms are already spent: a fresh start is a fresh ear
+    a.alarmCd = nil
 end
 
 --- Fade out every layer that is playing.  Looped channels never end on their
@@ -501,31 +506,42 @@ function AB.update(state, dt, ctx)
         end
     end
 
-    -- ---- the siren: an event, not a loop ----
-    -- It sounds on the way into trouble and then stays quiet: an alarm that
-    -- repeats while the needle flickers just teaches the ear to ignore it.  A
-    -- condition that is still true a while later does get a repeat, because a
-    -- runaway that keeps running was otherwise announced exactly once.
-    -- Re-armed by a calm plant, and never twice inside the cooldown.
-    a.alarmCd = math.max(0, (a.alarmCd or 0) - dt)
+    -- ---- the siren: two voices, each on its own clock ----
+    -- Warning and critical are independent: a plant can be in both states at
+    -- once, and one must not swallow the other.  Each sounds on entry, then
+    -- again every ALARM_COOLDOWN for as long as its condition *stays* true --
+    -- an alarm that holds its tongue while the needle is still red teaches the
+    -- player to trust a silence that means nothing.  False clears the clock.
     local stability = state.stability or STABILITY_MAX
-    local crit = (state.fission or 0) > DANGER
-        or stability <= ALARM_STAB * 0.5
-        or (ctx.zone or 0) >= ALARM_ZONE + 1
-    local danger = (state.fission or 0) > DANGER * ALARM_FISSION
+    local fission = state.fission or 0
+    local zone = ctx.zone or 0
+    local warnNow = fission >= DANGER * ALARM_FISSION
         or stability < ALARM_STAB
         or state.destabilized
-        or (ctx.zone or 0) >= ALARM_ZONE
-    if not danger then
-        a.alarmOn, a.alarmHeld = false, 0
-    elseif a.alarmCd <= 0 and (not a.alarmOn or a.alarmHeld >= ALARM_REPEAT) then
-        a.alarmOn, a.alarmHeld = true, 0
-        a.alarmCd = ALARM_COOLDOWN
-        -- the face follows the severity, not a rotation: the three-burst crit
-        -- for the red end, the single-burst warning below it
-        AB.play(crit and "crit" or "warn", false)
+        or zone >= ALARM_ZONE
+    local critNow = fission >= DANGER * ALARM_FISSION_CRIT
+        or stability <= ALARM_STAB_CRIT
+        or zone > ALARM_ZONE
+    if type(a.alarmCd) ~= "table" then a.alarmCd = { warn = 0, crit = 0 } end
+    local cd = a.alarmCd
+    cd.warn = math.max(0, cd.warn - dt)
+    cd.crit = math.max(0, cd.crit - dt)
+    if warnNow then
+        if cd.warn <= 0 then
+            cd.warn = ALARM_COOLDOWN
+            AB.play("warn", false)
+        end
+    else
+        cd.warn = 0
     end
-    if a.alarmOn then a.alarmHeld = (a.alarmHeld or 0) + dt end
+    if critNow then
+        if cd.crit <= 0 then
+            cd.crit = ALARM_COOLDOWN
+            AB.play("crit", false)
+        end
+    else
+        cd.crit = 0
+    end
 end
 
 --- Explicit silence, used when the core is dead or unpowered: the absence of
