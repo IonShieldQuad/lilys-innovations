@@ -117,11 +117,16 @@
 <lily_aux_strain_2 count="2" loop="true" volume="5">effects_lily/lily_aux_strain_2.wav</lily_aux_strain_2>
 <lily_aux_geiger_tick volume="4">effects_lily/lily_aux_geiger_tick.wav</lily_aux_geiger_tick>
 <lily_aux_geiger_harsh volume="4">effects_lily/lily_aux_geiger_harsh.wav</lily_aux_geiger_harsh>
-<lily_aux_geiger_r0 count="2" loop="true" volume="4">effects_lily/lily_aux_geiger_r0.wav</lily_aux_geiger_r0>
-<lily_aux_geiger_r1 count="2" loop="true" volume="4">effects_lily/lily_aux_geiger_r1.wav</lily_aux_geiger_r1>
-<lily_aux_geiger_r2 count="2" loop="true" volume="4">effects_lily/lily_aux_geiger_r2.wav</lily_aux_geiger_r2>
-<lily_aux_geiger_r3 count="2" loop="true" volume="4">effects_lily/lily_aux_geiger_r3.wav</lily_aux_geiger_r3>
-<lily_aux_geiger_r4 count="2" loop="true" volume="4">effects_lily/lily_aux_geiger_r4.wav</lily_aux_geiger_r4>
+<!-- counter trains: one file per rung, all seated at the same RMS so the rate
+     is the only thing that changes across the working band (gen_geiger_trains) -->
+<lily_aux_geiger_r0 count="2" loop="true" volume="5">effects_lily/lily_aux_geiger_r0.wav</lily_aux_geiger_r0>
+<lily_aux_geiger_r1 count="2" loop="true" volume="5">effects_lily/lily_aux_geiger_r1.wav</lily_aux_geiger_r1>
+<lily_aux_geiger_r2 count="2" loop="true" volume="5">effects_lily/lily_aux_geiger_r2.wav</lily_aux_geiger_r2>
+<lily_aux_geiger_r3 count="2" loop="true" volume="5">effects_lily/lily_aux_geiger_r3.wav</lily_aux_geiger_r3>
+<lily_aux_geiger_r4 count="2" loop="true" volume="5">effects_lily/lily_aux_geiger_r4.wav</lily_aux_geiger_r4>
+<lily_aux_geiger_r5 count="2" loop="true" volume="5">effects_lily/lily_aux_geiger_r5.wav</lily_aux_geiger_r5>
+<lily_aux_geiger_r6 count="2" loop="true" volume="5">effects_lily/lily_aux_geiger_r6.wav</lily_aux_geiger_r6>
+<lily_aux_geiger_r7 count="2" loop="true" volume="5">effects_lily/lily_aux_geiger_r7.wav</lily_aux_geiger_r7>
 <lily_aux_warn volume="7">effects_lily/lily_aux_warn.wav</lily_aux_warn>
 <lily_aux_crit volume="8">effects_lily/lily_aux_crit.wav</lily_aux_crit>
 <lily_aux_breach_0 volume="5">effects_lily/lily_aux_breach_0.wav</lily_aux_breach_0>

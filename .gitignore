@@ -4,3 +4,4 @@ tools/audition_layers/
 tools/audition_refs/
 luac.out
 .neutrino/cache/
+tools/audition_geiger/

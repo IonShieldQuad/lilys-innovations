@@ -8,12 +8,26 @@ crossing into the continuous band changed the sound of the counter itself, from
 a click to a glass tap.
 
 The engine cannot schedule 400 sounds a second, so the trains are pre-rendered:
-five rungs, each 4.00 s at a fixed rate, rendered periodic and shipped with
+eight rungs, each 4.00 s at a fixed rate, rendered periodic and shipped with
 loop="true".  The Lua picks the rung; the rate lives in the file.
+
+The ladder is hers, not log-spaced.  A running plant sits between 1 and 4 kF and
+there the counter has to read as a counter at rest: 12 to 16 clicks a second,
+nearly flat, sitting under the bed.  The scream is the top four rungs (7 kF ->
+50 kF), where the clicks stop being countable and close into a rasp.  A
+log-spaced ladder spent its middle on the working band, which is exactly what
+read as "too fast at 4000".
+
+Every rung is seated at the same RMS (SEAT_RMS) instead of at the tick's peak.
+Peak-normalising made the dense rungs 9 dB louder than the sparse ones, so the
+counter got louder simply by going faster and the script's gain curve could not
+hold the working band down.  Loudness is the gain curve's job now; the file's
+job is the rate.
 
     python tools/gen_geiger_trains.py
 """
 import os
+import re
 import sys
 import wave
 
@@ -22,18 +36,34 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import reactor_dsp as dsp  # noqa: E402
 
-OUT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                       "audio", "waves", "effects_lily")
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+OUT_DIR = os.path.join(ROOT, "audio", "waves", "effects_lily")
 TICK_WAV = os.path.join(OUT_DIR, "lily_aux_geiger_tick.wav")
 PREFIX = "lily_aux_geiger_r"
+LUA = os.path.join(ROOT, "data", "scripts_lily", "lily_aux_reactor_audio.lua")
 
 SECONDS = 4.0
-# clicks per second: 10 at fission 100, 400 at a runaway, log-spaced between
-RATES = (10.0, 25.0, 60.0, 150.0, 400.0)
-# Rungs are seated at a working level rather than at the tick's own peak: the
-# counter has to be able to come up loud at a runaway, and the script's gain
-# curve does the quieting at nominal.  The waveform is still the tick's.
-PEAK = 0.95
+# (fission, clicks per second).  The same table lives in the script as
+# GEIGER_RUNGS, because the Lua cannot read a file at load time; main() asserts
+# the two agree so a retune cannot ship half-done.
+RUNGS = (
+    (100, 10.0),     # where the single ticks hand over to a train
+    (500, 12.0),
+    (1500, 14.0),
+    (4000, 16.0),    # top of the working band: steady, unobtrusive
+    (7000, 24.0),    # the knee -- this is where it starts to complain
+    (15000, 60.0),
+    (30000, 140.0),
+    (50000, 400.0),  # a runaway: the clicks close into a rasp
+)
+# Same loudness for every rung, so rate is the only thing that changes across
+# the working band.  -23 dBFS is what the 10/s train measured at before, i.e. it
+# leaves the approved working voice alone and brings the dense rungs down to it.
+SEAT_RMS = -23.0
+# A sparse click train has a big crest factor: seating it above this needs peaks
+# past full scale, so the cap is the real limit at the low end.
+PEAK_CAP = 0.891  # -1 dBFS
 
 
 def read_wav(path):
@@ -55,22 +85,58 @@ def build(tick, sr, rate, seed=700):
     over = len(tick)
     buf = np.zeros(n + over, dtype=np.float32)
 
-    # a fixed grid, plus a couple of percent of jitter and of level: a real
-    # counter is stochastic, and an identical click every time reads as a
-    # synthesizer rather than as a tube
-    step = 1.0 / rate
-    i = 0.0
-    while i < n + over:
-        at = int(i)
+    # A whole number of clicks per cycle on an exact grid.  Positions must not
+    # accumulate jitter: `i += step * random()` drifts by a few samples over
+    # 400 clicks and the fold then lands the wrong part of the tail on the head,
+    # which measured 96-98 % on the seam percentile (an audible tick every four
+    # seconds) on three rungs.  Jitter per click, off a fixed grid, keeps the
+    # file exactly periodic and still stops it sounding sampled.
+    clicks = max(1, int(round(rate * SECONDS)))
+    step = n / float(clicks)
+    wobble = 0.013 * step
+    for k in range(clicks):
+        offset = 0.0 if k == 0 else float(rng.normal(0.0, wobble))
+        offset = max(-0.35 * step, min(0.35 * step, offset))
+        at = int(round(k * step + offset))
+        at = max(0, min(n + over - 1, at))
         seg = tick[: max(0, min(len(tick), len(buf) - at))]
         if len(seg):
             buf[at:at + len(seg)] += seg * rng.uniform(0.92, 1.0)
-        i += step * sr * rng.uniform(0.97, 1.03)
 
     buf[:over] += buf[n:n + over]
-    buf = buf[:n].copy()
-    loudest = float(np.max(np.abs(buf))) or 1.0
-    return buf * (PEAK / loudest)
+    return seat(buf[:n].copy())
+
+
+def seat(x):
+    """Constant RMS, with the peak capped so nothing clips in the engine."""
+    rms = float(np.sqrt(np.mean(x ** 2))) or 1.0
+    x = x * (10.0 ** (SEAT_RMS / 20.0) / rms)
+    peak = float(np.max(np.abs(x))) or 1.0
+    if peak > PEAK_CAP:
+        x = x * (PEAK_CAP / peak)
+    return x
+
+
+def lua_rungs():
+    """The GEIGER_RUNGS table out of the script, so the two cannot drift."""
+    with open(LUA, encoding="utf-8") as f:
+        src = f.read()
+    body = re.search(r"local GEIGER_RUNGS = \{(.*?)\n\}", src, re.S)
+    if not body:
+        raise SystemExit("GEIGER_RUNGS not found in %s" % LUA)
+    rows = re.findall(r"\{\s*(\d+)\s*,\s*([\d.]+)\s*\}", body.group(1))
+    if not rows:
+        raise SystemExit("GEIGER_RUNGS parsed empty in %s -- a table layout change "
+                         "that silently skips is worse than a failure" % LUA)
+    return tuple((float(f), float(r)) for f, r in rows)
+
+
+def check_lua():
+    got = lua_rungs()
+    want = tuple((float(f), float(r)) for f, r in RUNGS)
+    if got != want:
+        raise SystemExit("ladder mismatch: script %r vs generator %r" % (got, want))
+    print("ladder: script and generator agree on %d rungs" % len(want))
 
 
 def main():
@@ -79,16 +145,19 @@ def main():
           % (1000.0 * len(tick) / sr, float(np.max(np.abs(tick))),
              os.path.basename(TICK_WAV)))
     os.makedirs(OUT_DIR, exist_ok=True)
-    for idx, rate in enumerate(RATES):
+    for idx, (fission, rate) in enumerate(RUNGS):
         path = os.path.join(OUT_DIR, "%s%d.wav" % (PREFIX, idx))
         x = build(tick, sr, rate)
         dsp.write_wav(path, x, sr)
         d = np.abs(np.diff(x))
         join = abs(x[0] - x[-1])
         rms = 20.0 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-9)
-        print("%s rate=%5.0f/s dur=%.3fs rms=%6.1f dB join=%.5f (%.1f%% of internal deltas)"
-              % (os.path.basename(path), rate, len(x) / sr, rms,
+        pk = 20.0 * np.log10(np.max(np.abs(x)) + 1e-9)
+        print("%s f=%6.0f rate=%5.0f/s dur=%.3fs rms=%6.1f peak=%6.1f "
+              "join=%.5f (%.1f%% of internal deltas)"
+              % (os.path.basename(path), fission, rate, len(x) / sr, rms, pk,
                  join, 100.0 * (d < join).mean()))
+    check_lua()
 
 
 if __name__ == "__main__":
