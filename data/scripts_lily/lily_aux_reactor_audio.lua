@@ -78,7 +78,8 @@ local GEIGER_CONTINUOUS = GEIGER_RUNGS[1][1]   -- fission where the trains begin
 local GEIGER_TICK_GAIN = 0.72      -- single clicks below 100: audible, not alarm
 local GEIGER_QUIET = 0.72          -- first train, level with the tick it replaces
 local GEIGER_BAND = 600            -- fission where the counter has settled down
-local GEIGER_WORKING = 0.40        -- gain across the working band (1k..4k)
+local GEIGER_TRIM = 0.10           -- her ear, against the bed at its own level
+local GEIGER_WORKING = 0.40        -- gain across the working band (1k..4k), before the trim
 local GEIGER_WORK_TOP = 4000       -- top of the band the plant is expected to hold
 local GEIGER_SCREAM = 50000        -- fission where the counter is at full voice
 local GEIGER_LOUD = 1.00           -- gain at and past GEIGER_SCREAM
@@ -96,13 +97,6 @@ local ALARM_FISSION = 1.00         -- share of FISSION_DANGER that trips the hor
 local ALARM_FISSION_CRIT = 10.00   -- runaway: 10x the safe limit
 local ALARM_ZONE = 5               -- heat zone id: 5 = red/danger, 6 = meltdown
 local ALARM_COOLDOWN = 5.5         -- s between repeats of one alarm while it holds
--- The horns are not a layer: they have to cut through whatever the bed is doing,
--- and the bed now plays at DIAL_REF of its files.  These gains restore the
--- relationship the old mix had -- about 9 dB (warn) and 10 dB (crit) above the
--- bed -- so recalibrating the dial does not quietly turn the safety signal into
--- another texture.
-local ALARM_GAIN_WARN = 2.8
-local ALARM_GAIN_CRIT = 3.2
 
 local LOG10 = 1 / math.log(10)
 local CYCLE = 4.0
@@ -112,14 +106,6 @@ AB.CYCLE = CYCLE
 AB.VOLUME_VAR = "lily_aux_reactor_volume"   -- 0..11, 10 = the calibrated level
 AB.VOLUME_MAX = 11
 AB.VOLUME_DEFAULT = 10
--- The dial is in dB around the calibrated position, not in file amplitude.  At
--- position 10 a stem plays at 0.05 of its mastered level -- her ear's answer
--- ("least obtrusive while noticeable" was the old bottom stop, 1) -- and each
--- step up or down from there is 1.5 dB.  That gives +1.5 dB of headroom above
--- the working level and -13.5 dB below it, which is a range a player can
--- actually hear the difference across.
-AB.DIAL_REF = 0.05
-AB.DIAL_STEP_DB = 1.5
 -- The counter gets its own dial because it is the one voice in this system that
 -- a player may want gone while the machine itself stays audible: it is a click
 -- train at 2-8 kHz, it is the only layer whose rate climbs, and it is the layer
@@ -131,6 +117,7 @@ AB.GEIGER_VOLUME_DEFAULT = 10
 
 -- The alarm thresholds are retuned by hand between sessions, so the harness
 -- reads them from here instead of keeping a second copy that silently rots.
+AB.GEIGER_TRIM = GEIGER_TRIM      -- the counter's calibration, read by the harness
 AB.ALARM = {
     danger = DANGER,
     stab = ALARM_STAB,
@@ -254,18 +241,6 @@ function AB.geigerTrim()
     return AB.geigerVolume() / 10
 end
 
---- The dial's amplitude for a position, 0..1.  Calibrated to her ear, not to the
---- file: with every stem at its mastered level she put the whole reactor on the
---- *bottom* stop ("least obtrusive while noticeable"), which means the old scale
---- spent its whole travel above the level anyone wants and the useful range was
---- one step wide.  So the reference moved: position 10 is now 0.05 of the file's
---- level, which is what the old mapping produced at position 1, and the steps
---- above and below it are 1.5 dB each.
-function AB.dialBase(v)
-    if v == nil or v <= 0 then return 0 end
-    return AB.DIAL_REF * 10 ^ ((v - AB.VOLUME_DEFAULT) * AB.DIAL_STEP_DB / 20)
-end
-
 --- Play one of the reactor's sounds at the current volume, returning the
 --- channel so a caller can fade it out later.  `loop` is for the alarm and rod
 --- channels; the bed owns its own cycle clock.
@@ -277,10 +252,18 @@ function AB.play(name, loop, gain)
     -- SHIP_LOOP callback for that tick -- that is how the siren was killing
     -- itself: it was the only caller that omitted the flag.
     loop = (loop == true)
-    local vol = AB.dialBase(v)
+    -- Ten is the default and passes -1: the file plays at its own level, gated
+    -- by the player's SFX slider, which is what every other sound in the game
+    -- does.  Any other position pins a gain, and the XML volume the files carry
+    -- is 5 on the engine's 0..10 scale, so unity for our files is 0.5 -- hence
+    -- v/20, which makes each step a tenth of the file's level either way.
+    local vol = (v == 10) and -1 or (v / 20)
     if gain then
-        vol = clamp(vol * gain, 0.0, 1.0)
-        if vol <= 0.0005 then return end
+        -- a layer's own loudness on top of the dial.  -1 cannot be scaled, so a
+        -- gain always pins one.
+        local base = (v == 10) and 0.5 or (v / 20)
+        vol = clamp(base * gain, 0.0, 1.0)
+        if vol <= 0.001 then return end
     end
     return Hyperspace.Sounds:PlaySoundMix(AB.PREFIX .. name, vol, loop)
 end
@@ -529,7 +512,7 @@ function AB.update(state, dt, ctx)
         -- one, and the crossfade hides the join
         local at = geiger_rung(fission, a.geigerRung)
         local name = "geiger_r" .. (at - 1)
-        local gain = geiger_gain(fission) * trim
+        local gain = geiger_gain(fission) * trim * GEIGER_TRIM
         -- the engine cannot re-level a playing channel, so a gain step is a
         -- restart: quantised above, it happens a handful of times across the
         -- whole range rather than every tick
@@ -550,7 +533,7 @@ function AB.update(state, dt, ctx)
             -- and below that the cold core clicks on its own slow clock
             local iv = clamp(10.0 / math.max(fission, 1.0), 0.1, 10.0)
             a.geigerT = iv * (0.9 + 0.2 * math.random())
-            AB.play("geiger_tick", false, GEIGER_TICK_GAIN * trim)
+            AB.play("geiger_tick", false, GEIGER_TICK_GAIN * trim * GEIGER_TRIM)
         end
     end
 
@@ -594,7 +577,7 @@ function AB.update(state, dt, ctx)
     if warnNow then
         if cd.warn <= 0 then
             cd.warn = ALARM_COOLDOWN
-            AB.play("warn", false, ALARM_GAIN_WARN)
+            AB.play("warn", false)
         end
     else
         cd.warn = 0
@@ -602,7 +585,7 @@ function AB.update(state, dt, ctx)
     if critNow then
         if cd.crit <= 0 then
             cd.crit = ALARM_COOLDOWN
-            AB.play("crit", false, ALARM_GAIN_CRIT)
+            AB.play("crit", false)
         end
     else
         cd.crit = 0
