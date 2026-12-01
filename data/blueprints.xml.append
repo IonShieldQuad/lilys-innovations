@@ -1481,12 +1481,13 @@ Core overclock and Parallel processing are mutually exclusive
     <short>Ejected Core</short>
     <desc>The reactor core itself, still critical, on a ballistic arc.</desc>
     <radius>20</radius>
-    <!-- one point of damage is what generates the impact event the mod listens
-         for; the blast itself is applied from Lua.  sp is iShieldPiercing: the
-         warhead is a reactor core, a bubble does not stop it.  Sounds are played
-         by the script, because a projectile spawned with CreateMissile never
-         goes through a weapon's fire path. -->
-    <damage>1</damage>
+    <!-- No damage of its own: the shot only has to fly.  The blast is applied
+         from Lua as a bomb-style area hit once the warhead arrives, which is what
+         lets it ignore a Zoltan bubble, and a stray point of impact damage on the
+         way there would only be noise.  sp is iShieldPiercing, kept for the
+         ordinary bubble.  Sounds are played by the script, because a projectile
+         spawned with CreateMissile never goes through a weapon's fire path. -->
+    <damage>0</damage>
     <shots>1</shots>
     <sp>999</sp>
     <fireChance>0</fireChance>

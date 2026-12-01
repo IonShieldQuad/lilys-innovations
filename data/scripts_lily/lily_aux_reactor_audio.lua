@@ -421,7 +421,14 @@ end
 --- Explicit silence, used when the core is dead or unpowered: the absence of
 --- the bed is the signal.
 function AB.stop(state)
-    if state and state.audio then reset(state.audio) end
+    local a = state and state.audio
+    if a then
+        -- forgetting the table is not stopping the sound: looped channels wrap
+        -- forever until something calls StopChannel on them, so a bed that was
+        -- merely reset kept playing over a dead reactor
+        drop_bed(a)
+        reset(a)
+    end
 end
 
 return AB

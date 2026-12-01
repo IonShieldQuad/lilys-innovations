@@ -2245,17 +2245,44 @@ local function reactor_ship_loop(shipManager)
     -- sound bed, alarms and the effects that repeat while an ability is held
     mods.lilyinno.auxreactor.updateFx(shipManager, state, dt, heat, fission)
     if pendingNuke then
-        pendingNuke.t = (pendingNuke.t or 0) + dt
-        -- The impact hooks are the precise path; this is the guarantee.  A
-        -- warhead that reaches the target without raising a hit event -- which
-        -- is what has been happening, 1 damage and no blast -- still detonates,
-        -- in the room it was aimed at, once the missile has had time to arrive.
-        if pendingNuke.t > NUKE_FLIGHT_MAX then
-            pendingBlast = pendingNuke
+        local pn = pendingNuke
+        pn.t = (pn.t or 0) + dt
+        -- ---- homing: a warhead is never wasted on a miss ----
+        -- A spawned missile inherits the weapon's launch scatter, which is why
+        -- the first nuke flew past.  Steering it every tick towards the room it
+        -- was aimed at gives it an accuracy no blueprint can: the heading and
+        -- the velocity vector are both rewritten, so the shot converges.
+        local shot = pn.shot
+        if shot and not shot.dead then
+            local ok = pcall(function()
+                local pos = shot.position
+                local dx, dy = pn.to.x - pos.x, pn.to.y - pos.y
+                local d = math.sqrt(dx * dx + dy * dy)
+                pn.dist = d
+                if d > 1.0 then
+                    local h = math.atan(dy, dx)
+                    local v = shot.speed_magnitude or 60
+                    shot.heading = h
+                    shot.speed.x = math.cos(h) * v
+                    shot.speed.y = math.sin(h) * v
+                end
+            end)
+            if not ok then pn.dist = nil end
+        end
+        -- The blast is ours to fire.  The impact hooks have never raised for a
+        -- projectile spawned outside a weapon, so waiting for one means a dud;
+        -- arriving inside a hull's width, or running out of patience, is the
+        -- trigger.  Detonating through DamageArea also means the warhead is not
+        -- stopped by a Zoltan bubble the way a physical impact would be.
+        local arrived = (pn.dist or 1e9) < 26
+        if arrived or pn.t > NUKE_FLIGHT_MAX then
+            if shot then pcall(function() shot.dead = true end) end
+            pendingBlast = { heat = pn.heat, fission = pn.fission, room = pn.room, maxed = pn.maxed }
             pendingNuke = nil
             mods.lilyinno.auxreactor.nukeShots = {}
             mods.lilyinno.auxreactor.nukeMark = nil
-            mods.lilyinno.auxreactor.nukeTrace("no impact event: detonating on the timer")
+            mods.lilyinno.auxreactor.nukeTrace(arrived and "detonating on arrival"
+                or "detonating on the timer")
         end
     end
     if pendingBlast and shipManager.iShipId == 0 then
@@ -2962,7 +2989,8 @@ local function ability_nuke(shipManager, state)
                     .. " room=" .. tostring(roomId))
                 Hyperspace.Sounds:PlaySoundMix("nukeMissileLaunch", -1, false)
             end)
-            pendingNuke = { heat = heat, fission = fission, room = roomId, t = 0, maxed = maxed }
+            pendingNuke = { heat = heat, fission = fission, room = roomId, t = 0, maxed = maxed,
+                            shot = shot, to = to }
         else
             -- the spawn was refused: land the warhead anyway rather than swallow it
             pendingBlast = { heat = heat, fission = fission, room = roomId, maxed = maxed }
