@@ -2974,6 +2974,14 @@ local function ability_nuke(shipManager, state)
                 mods.lilyinno.auxreactor.nukeShots[mark] = payload
                 mods.lilyinno.auxreactor.nukeMark = mark
                 shot.hitSolidSound = mark
+                -- accuracy is a roll against the target's evasion: +100 on the
+                -- live projectile's custom damage is what makes the warhead
+                -- land every time (a blueprint value is not enough -- a shot
+                -- spawned outside a weapon can still miss)
+                pcall(function()
+                    local cd = shot.extend.customDamage
+                    cd.accuracyMod = cd.accuracyMod + 100
+                end)
                 mods.lilyinno.auxreactor.nukeTraceN = 0
                 mods.lilyinno.auxreactor.nukeTrace("fired id=" .. tostring(key)
                     .. " room=" .. tostring(roomId))
