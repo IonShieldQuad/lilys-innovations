@@ -2247,27 +2247,17 @@ local function reactor_ship_loop(shipManager)
     if pendingNuke then
         local pn = pendingNuke
         pn.t = (pn.t or 0) + dt
-        -- ---- homing: a warhead is never wasted on a miss ----
-        -- A spawned missile inherits the weapon's launch scatter, which is why
-        -- the first nuke flew past.  Steering it every tick towards the room it
-        -- was aimed at gives it an accuracy no blueprint can: the heading and
-        -- the velocity vector are both rewritten, so the shot converges.
+        -- ---- how close is the warhead to where it was aimed ----
+        -- Not steering: a shot's miss is an accuracy-versus-evasion roll, not a
+        -- bad heading, so the answer is the blueprint's accuracyMod (set to 100,
+        -- always hits).  This only measures the gap, to know when to fire.
         local shot = pn.shot
         if shot and not shot.dead then
-            local ok = pcall(function()
+            pcall(function()
                 local pos = shot.position
                 local dx, dy = pn.to.x - pos.x, pn.to.y - pos.y
-                local d = math.sqrt(dx * dx + dy * dy)
-                pn.dist = d
-                if d > 1.0 then
-                    local h = math.atan(dy, dx)
-                    local v = shot.speed_magnitude or 60
-                    shot.heading = h
-                    shot.speed.x = math.cos(h) * v
-                    shot.speed.y = math.sin(h) * v
-                end
+                pn.dist = math.sqrt(dx * dx + dy * dy)
             end)
-            if not ok then pn.dist = nil end
         end
         -- The blast is ours to fire.  The impact hooks have never raised for a
         -- projectile spawned outside a weapon, so waiting for one means a dud;

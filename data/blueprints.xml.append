@@ -1488,6 +1488,10 @@ Core overclock and Parallel processing are mutually exclusive
          ordinary bubble.  Sounds are played by the script, because a projectile
          spawned with CreateMissile never goes through a weapon's fire path. -->
     <damage>0</damage>
+    <!-- accuracy is a roll against the target's evasion, and a warhead that
+         misses is a warhead wasted: +100 makes the shot land every time,
+         exactly as the vanilla always-hits projectiles do. -->
+    <accuracyMod>100</accuracyMod>
     <shots>1</shots>
     <sp>999</sp>
     <fireChance>0</fireChance>
