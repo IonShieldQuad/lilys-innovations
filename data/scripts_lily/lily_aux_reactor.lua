@@ -177,7 +177,7 @@ local SURGE_BOOST = {
 }
 -- Two bars, but five seconds: the engine charges five seconds per ion point, so
 -- the lock timer is cut back after the discharge lands.
-local SURGE_ION_SECONDS = 5.0
+local SURGE_ION_SECONDS = 10.0
 
 -- Core stability
 local STABILITY_MAX              = 100

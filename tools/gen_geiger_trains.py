@@ -30,9 +30,10 @@ PREFIX = "lily_aux_geiger_r"
 SECONDS = 4.0
 # clicks per second: 10 at fission 100, 400 at a runaway, log-spaced between
 RATES = (10.0, 25.0, 60.0, 150.0, 400.0)
-# every rung peaks exactly where the single tick peaks: the counter must not get
-# louder merely by crossing into the continuous band, only denser
-PEAK = None
+# Rungs are seated at a working level rather than at the tick's own peak: the
+# counter has to be able to come up loud at a runaway, and the script's gain
+# curve does the quieting at nominal.  The waveform is still the tick's.
+PEAK = 0.95
 
 
 def read_wav(path):
@@ -43,7 +44,7 @@ def read_wav(path):
     return np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0, sr
 
 
-def build(tick, sr, rate, peak, seed=700):
+def build(tick, sr, rate, seed=700):
     rng = np.random.default_rng(seed + int(rate))
     n = int(sr * SECONDS)
     # render past the end by one click's length, then fold the overhang back
@@ -69,18 +70,18 @@ def build(tick, sr, rate, peak, seed=700):
     buf[:over] += buf[n:n + over]
     buf = buf[:n].copy()
     loudest = float(np.max(np.abs(buf))) or 1.0
-    return buf * (peak / loudest)
+    return buf * (PEAK / loudest)
 
 
 def main():
     tick, sr = read_wav(TICK_WAV)
-    peak = float(np.max(np.abs(tick)))
     print("tick %.1f ms peak %.3f from %s"
-          % (1000.0 * len(tick) / sr, peak, os.path.basename(TICK_WAV)))
+          % (1000.0 * len(tick) / sr, float(np.max(np.abs(tick))),
+             os.path.basename(TICK_WAV)))
     os.makedirs(OUT_DIR, exist_ok=True)
     for idx, rate in enumerate(RATES):
         path = os.path.join(OUT_DIR, "%s%d.wav" % (PREFIX, idx))
-        x = build(tick, sr, rate, peak)
+        x = build(tick, sr, rate)
         dsp.write_wav(path, x, sr)
         d = np.abs(np.diff(x))
         join = abs(x[0] - x[-1])
