@@ -1,19 +1,21 @@
-"""The counter's continuous band, built out of clicks rather than a hiss.
+"""The counter's continuous band: the tick, repeated at a rate.
 
-Her call, and the right one: a hot core is still a Geiger counter, so the top of
-the range is a *click train* whose clicks have fused -- 10 a second at fission
-100, four hundred a second at a runaway.  A hiss reads as escaping steam; a
-fused train reads as radiation.
+Every rung of the counter is now the *same* click as the single tick the script
+plays below fission 100 -- same waveform, same pitch, same body.  Only the rate
+changes, and with it how much the clicks pile onto each other.  That was the
+complaint about the first version: the trains came from a different voice, so
+crossing into the continuous band changed the sound of the counter itself, from
+a click to a glass tap.
 
-The engine cannot schedule 400 sounds a second, so the trains are pre-rendered.
-Five rungs, log-spaced over the band, each one 4.00 s of a fixed rate, rendered
-periodic and shipped with loop="true".  The Lua picks the rung and starts it;
-the rate is a property of the file, exactly like every other rung in the bed.
+The engine cannot schedule 400 sounds a second, so the trains are pre-rendered:
+five rungs, each 4.00 s at a fixed rate, rendered periodic and shipped with
+loop="true".  The Lua picks the rung; the rate lives in the file.
 
     python tools/gen_geiger_trains.py
 """
 import os
 import sys
+import wave
 
 import numpy as np
 
@@ -22,53 +24,69 @@ import reactor_dsp as dsp  # noqa: E402
 
 OUT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                        "audio", "waves", "effects_lily")
+TICK_WAV = os.path.join(OUT_DIR, "lily_aux_geiger_tick.wav")
 PREFIX = "lily_aux_geiger_r"
 
 SECONDS = 4.0
-# clicks per second.  Above ~40/s the individual hits stop being separable and
-# the train starts reading as a tone; the top rungs are there for the runaway.
+# clicks per second: 10 at fission 100, 400 at a runaway, log-spaced between
 RATES = (10.0, 25.0, 60.0, 150.0, 400.0)
+# every rung peaks exactly where the single tick peaks: the counter must not get
+# louder merely by crossing into the continuous band, only denser
+PEAK = None
 
 
-def build(rate, seed=500):
+def read_wav(path):
+    with wave.open(path, "rb") as w:
+        assert w.getsampwidth() == 2 and w.getnchannels() == 1
+        raw = w.readframes(w.getnframes())
+        sr = w.getframerate()
+    return np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0, sr
+
+
+def build(tick, sr, rate, peak, seed=700):
     rng = np.random.default_rng(seed + int(rate))
-    n = int(dsp.SR * SECONDS)
-    buf = np.zeros(n, dtype=np.float32)
+    n = int(sr * SECONDS)
+    # render past the end by one click's length, then fold the overhang back
+    # onto the head: the click tails that run off the end of the cycle belong at
+    # the start of the next one, so the seam is continuous by construction
+    # rather than by crossfade, which on a dense train is audible as a tick
+    # every four seconds
+    over = len(tick)
+    buf = np.zeros(n + over, dtype=np.float32)
 
-    # articulation: a click that outlives its own interval turns the train into
-    # mud, so the louder rungs get shorter ticks (0.09 s down to ~2 ms)
-    tick_ms = min(0.090, 0.80 / rate) * 1000.0
-    voice = dict(dsp.HARSH)
-    voice["tick_ms"] = tick_ms
-    bank = dsp.click_bank(voice=voice, grit=True, count=4, seed0=600 + int(rate))
-
-    # a fixed grid with a couple of percent of jitter -- the rate is the reading,
-    # so it stays true, but a perfectly regular train sounds like a metronome
+    # a fixed grid, plus a couple of percent of jitter and of level: a real
+    # counter is stochastic, and an identical click every time reads as a
+    # synthesizer rather than as a tube
     step = 1.0 / rate
-    k = 0
-    i = 0
-    while i < n:
-        c = bank[k % len(bank)]
-        seg = c[: max(0, min(len(c), n - i))]
-        buf[i:i + len(seg)] += seg * (0.65 + 0.35 * rng.random())
-        k += 1
-        i += int(step * dsp.SR * rng.uniform(0.94, 1.06))
+    i = 0.0
+    while i < n + over:
+        at = int(i)
+        seg = tick[: max(0, min(len(tick), len(buf) - at))]
+        if len(seg):
+            buf[at:at + len(seg)] += seg * rng.uniform(0.92, 1.0)
+        i += step * sr * rng.uniform(0.97, 1.03)
 
-    buf = dsp.crossfade_loop(buf, ms=30, stretch=False)
-    return dsp.seat(buf, -11.0)
+    buf[:over] += buf[n:n + over]
+    buf = buf[:n].copy()
+    loudest = float(np.max(np.abs(buf))) or 1.0
+    return buf * (peak / loudest)
 
 
 def main():
+    tick, sr = read_wav(TICK_WAV)
+    peak = float(np.max(np.abs(tick)))
+    print("tick %.1f ms peak %.3f from %s"
+          % (1000.0 * len(tick) / sr, peak, os.path.basename(TICK_WAV)))
     os.makedirs(OUT_DIR, exist_ok=True)
     for idx, rate in enumerate(RATES):
         path = os.path.join(OUT_DIR, "%s%d.wav" % (PREFIX, idx))
-        x = build(rate)
-        dsp.write_wav(path, x)
-        # the seam is the only place a looped train can hiccup
+        x = build(tick, sr, rate, peak)
+        dsp.write_wav(path, x, sr)
         d = np.abs(np.diff(x))
         join = abs(x[0] - x[-1])
-        print("%s rate=%5.0f/s dur=%.3fs join=%.5f (%.1f%% of internal deltas)"
-              % (os.path.basename(path), rate, len(x) / dsp.SR,
+        rms = 20.0 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-9)
+        print("%s rate=%5.0f/s dur=%.3fs rms=%6.1f dB join=%.5f (%.1f%% of internal deltas)"
+              % (os.path.basename(path), rate, len(x) / sr, rms,
                  join, 100.0 * (d < join).mean()))
 
 

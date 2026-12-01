@@ -443,10 +443,8 @@ function AB.update(state, dt, ctx)
         end
     end
 
-    -- ---- alarms: two stages, and both stop the moment the plant is calm ----
-    -- 1.52 s warning every 2.4 s; 4.00 s critical every 5.0 s (the file is
-    -- 4 s long, so it is separated by a whole second of silence).
-    -- The siren sounds on the way into trouble and then stays quiet: an alarm
+    -- ---- the siren: an event, not a loop ----
+    -- It sounds on the way into trouble and then stays quiet: an alarm
     -- that repeats while the needle flickers just teaches the ear to ignore it.
     -- Re-armed only by a genuinely calm plant, and never twice inside the
     -- cooldown, so a fluctuation cannot make it stutter.
