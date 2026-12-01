@@ -47,10 +47,15 @@ local MAX_WATER = C.MAX_WATER or 100
 local STALL_TEMP = C.STALL_TEMP or 100
 local MIN_FISSION = C.MIN_FISSION or 0.1
 
--- Above this fission the counter stops clicking and becomes one continuous
--- wall of static: discrete clicks below 100, a hiss from 100 upward (per her
--- call -- a click rate that high is a tone anyway).
+-- The counter never stops being a counter.  Below 100 fission the clicks are
+-- scheduled one at a time; from 100 up they are too fast to count, so they are
+-- played from pre-rendered click trains at five fixed rates (10, 25, 60, 150
+-- and 400 clicks a second -- her scale: 100 fission is ten a second, and a
+-- runaway's 4000 would be four hundred, which no engine will schedule as
+-- individual sounds).  A hiss was the first attempt and it read as escaping
+-- steam; a fused train of real clicks reads as radiation.
 local GEIGER_CONTINUOUS = 100
+local GEIGER_MARKS = { 100, 250, 600, 1500, 4000 }   -- fission -> train rung
 
 local LOG10 = 1 / math.log(10)
 local CYCLE = 4.0
@@ -207,9 +212,9 @@ local function drop_bed(a)
     end
     -- the counter's continuous channel is a looped layer too, and it is not in
     -- `layers`: muted or dialled down it has to go the same way
-    if a.hiss then
-        AB.fade(a.hiss, BED_FADE_MS)
-        a.hiss = nil
+    if a.geigerCh then
+        AB.fade(a.geigerCh, BED_FADE_MS)
+        a.geigerCh, a.geigerName = nil, nil
     end
 end
 
@@ -258,8 +263,13 @@ local function pick_layers(state, ctx, tier)
     if pumpShare > 0.02 then
         layers[#layers + 1] = withTier("pump", pick("pump", pumpShare, "floor"), tier)
     end
-    if not off or pumpShare > 0.02 then
-        layers[#layers + 1] = withTier("flow", pick("flow", water, "floor"), tier)
+    -- Coolant is the sound of the loop, not of the tank: nothing moves unless
+    -- the pump is turning, and a loop carrying no heat is nearly silent, so a
+    -- cold reactor with the pump idle makes no flow noise at all.
+    local heatLoad = clamp((ctx.heat or 0) / (C.NOMINAL_LIMIT or 400), 0.0, 1.0)
+    local flowShare = pumpShare * (0.30 + 0.70 * heatLoad)
+    if flowShare > 0.03 then
+        layers[#layers + 1] = withTier("flow", pick("flow", flowShare, "floor"), tier)
     end
     if stab < 80 then
         -- the strain ladder's marks are stabilities; severity is what grows
@@ -343,15 +353,28 @@ function AB.update(state, dt, ctx)
     -- falls back under the line.
     a.geigerT = a.geigerT - dt
     if fission >= GEIGER_CONTINUOUS then
-        if not a.hiss then a.hiss = AB.play("geiger_hiss", true) end
+        -- one rung per band; swapping stops the old train and starts the new
+        -- one, and the crossfade hides the join
+        local at = 1
+        for i = 1, #GEIGER_MARKS do
+            if fission >= GEIGER_MARKS[i] then at = i end
+        end
+        local name = "geiger_r" .. (at - 1)
+        if a.geigerName ~= name then
+            if a.geigerCh then AB.fade(a.geigerCh, 260) end
+            a.geigerCh = AB.play(name, true)
+            a.geigerName = name
+        end
         a.geigerT = 0
     else
-        if a.hiss then
-            AB.fade(a.hiss, 240)
-            a.hiss = nil
+        if a.geigerCh then
+            AB.fade(a.geigerCh, 260)
+            a.geigerCh, a.geigerName = nil, nil
         end
         if a.geigerT <= 0 then
-            local iv = clamp(1.2 * (fission ^ -0.4), 0.03, 6.0)
+            -- ten clicks a second at fission 100, one every ten seconds at 1,
+            -- and below that the cold core clicks on its own slow clock
+            local iv = clamp(10.0 / math.max(fission, 1.0), 0.1, 10.0)
             a.geigerT = iv * (0.9 + 0.2 * math.random())
             sound("geiger_tick")
         end
