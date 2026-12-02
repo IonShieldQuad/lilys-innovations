@@ -1,6 +1,6 @@
 # Lily's Innovations
 
-An FTL: Multiverse addon (version 1.8.5) that adds seven custom ship systems and a set of boons granting weaker versions of them. It is Lua running on the Hyperspace framework, not a Factorio mod.
+An FTL: Multiverse addon that adds seven custom ship systems and a set of boons granting weaker versions of them. It is Lua running on the Hyperspace framework, not a Factorio mod.
 
 ## What it does
 
@@ -9,14 +9,13 @@ Each system reuses a vanilla slot type, so ships buy and power it like the syste
 | System | Slot | Power | Effect |
 | --- | --- | --- | --- |
 | Ablative Armor | shields | 2-8 | armor points absorb hull damage, regenerate faster with level and gain ion resistance; manning adds 20/40/60% regen |
-| Dedicated Targeting Core | targeting | 1-4 | locks an enemy room: it gains visibility, attracts drones, +5% accuracy per core strength, doubled while cloaked |
+| Dedicated Targeting Core | - | 1-4 | locks an enemy room: it gains visibility, attracts drones, +5% accuracy per core strength, doubled while cloaked |
 | Shock Neutralizer | battery | 1-4 | one chosen room dissipates ion faster and gets bonus power in ion storms and near pulsars |
 | Infusion Bay | medbay | 1-3 | produces infusions over time; crew carry and activate them from the UI, eight types from reconstitution to phoenix |
 | ECM Suite | hacking | 1-3 | up to eight charges feeding seven abilities: offensive and defensive drone disruption, missiles, ECCM counter, jamming, EM disruption, supercharge |
-| System Bracers | doors | 1-3 | redirects damage aimed at your other systems into itself; repairs at half speed |
-| Fiber Liner | doors | 1-3 | reduces crew damage from projectiles and beams, with a 20% chance of one system damage per crew damage absorbed |
-
-`data/events_special_boons.xml.append` adds seven events handing out `BOON_LILY_*` hidden augments, one per system, each with a smaller bonus.
+| System Bracers | - | 1-3 | redirects damage aimed at your other systems into itself; repairs at half speed |
+| Fiber Liner | - | 1-3 | reduces crew damage from projectiles and beams, with a 20% chance of one system damage per crew damage absorbed |
+| Aux. Reactor | - | 1-3 | provideds power to linked system depending on internal state and level, can be damaged |
 
 ## How it works
 
