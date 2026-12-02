@@ -10,7 +10,7 @@
     </choice>
 </event>
 <event name="BOON_SELECT_LILY_TARGETING_CORE">
-    <text>From nowhere, you hear a voice speaking to you. "Grant of [Targeting] i-i-installed. Installed! Grant provides: +10 (%) extra accuracy to all your weapons and drones.. If -you- witness p-p-previous challenger; provide thanks. I advise you -visit- me as well."</text>
+    <text>From nowhere, you hear a voice speaking to you. "Grant of [Targeting] i-i-installed. Installed! Grant provides: +10 (%) extra accuracy to all your weapons and drones. If -you- witness p-p-previous challenger; provide thanks. I advise you -visit- me as well."</text>
     <hiddenAug>BOON_LILY_TARGETING_CORE</hiddenAug>
     <choice hidden="true">
         <text>Continue...</text>
@@ -62,6 +62,16 @@
 <event name="BOON_SELECT_LILY_FIBER_LINER">
     <text>From nowhere, you hear a voice speaking to you. "Grant of [Fibers] i-i-installed. Installed! Grant provides: Your crew now takes only x0.85 damage from all sources. If -you- witness p-p-previous challenger; provide thanks. I advise you -visit- me as well."</text>
     <hiddenAug>BOON_LILY_FIBER_LINER</hiddenAug>
+    <choice hidden="true">
+        <text>Continue...</text>
+        <event>
+            <loadEvent>BOON_SELECT_CONTINUE</loadEvent>
+        </event>
+    </choice>
+</event>
+<event name="BOON_SELECT_LILY_AUX_REACTOR">
+    <text>From nowhere, you hear a voice speaking to you. "Grant of [Irradiation] i-i-installed. Installed! Grant provides: Enemy crew aboard your ship lose 1 HP a second, and 4 in the r-r-reactor room. Their drones wither at a tenth of that. If -you- witness p-p-previous challenger; provide thanks. I advise you -visit- me as well."</text>
+    <hiddenAug>BOON_LILY_AUX_REACTOR</hiddenAug>
     <choice hidden="true">
         <text>Continue...</text>
         <event>

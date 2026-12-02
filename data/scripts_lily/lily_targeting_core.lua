@@ -1145,7 +1145,7 @@ script.on_internal_event(Defines.InternalEvents.CALCULATE_STAT_PRE, function(cre
         stat = stat
 
         if stat == Hyperspace.CrewStat.DAMAGE_MULTIPLIER or stat == Hyperspace.CrewStat.DAMAGE_ENEMIES_AMOUNT or stat == Hyperspace.CrewStat.SABOTAGE_SPEED_MULTIPLIER then
-            if mods.lilyinno.hasAugById(crew.iShipId, "UPG_LILY_TARGETING_UPLINK") > 0 or mods.lilyinno.hasAugById(crew.iShipId, "EX_LILY_TARGETING_UPLINK") > 0 and activationTimer[crew.iShipId] >= 1 then
+            if (mods.lilyinno.hasAugById(crew.iShipId, "UPG_LILY_TARGETING_UPLINK") > 0 or mods.lilyinno.hasAugById(crew.iShipId, "EX_LILY_TARGETING_UPLINK") > 0) and (activationTimer[crew.iShipId] or 0) >= 1 then
                 if crew.currentShipId ~= crew.iShipId then
                     local inRoom = false
                     local rooms = roomTargetCache[crew.iShipId]

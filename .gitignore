@@ -5,3 +5,6 @@ tools/audition_refs/
 luac.out
 .neutrino/cache/
 tools/audition_geiger/
+tools/__pycache__/
+*.pyc
+luac.out

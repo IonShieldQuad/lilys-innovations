@@ -7,14 +7,14 @@
 <text name="tooltip_lily_infusion_bay_enemy">Infusion Bay: Produces infusions over time, which then can be picked up by crew and used for a variety of buffs.</text>
 <text name="tooltip_lily_system_bracers">System Bracers: Protects your systems from damage by taking it itself instead. Is repaired at half the usual rate.</text>
 <text name="tooltip_lily_system_bracers_enemy">System Bracers: Protects your enemy's systems from damage by taking it itself instead. Is repaired at half the usual rate.</text>
-<text name="tooltip_lily_fiber_liner">Fiber Liner: Protects your crew by reducing crew damage of projectiles hilling your ship's hull. Takes damage based on crew damage absorbed.</text>
-<text name="tooltip_lily_fiber_liner_enemy">Fiber Liner: Protects your enemy's crew by reducing crew damage of projectiles hilling enemy ship's hull. Takes damage based on crew damage absorbed.</text>
+<text name="tooltip_lily_fiber_liner">Fiber Liner: Protects your crew by reducing crew damage of projectiles hitting your ship's hull. Takes damage based on crew damage absorbed.</text>
+<text name="tooltip_lily_fiber_liner_enemy">Fiber Liner: Protects your enemy's crew by reducing crew damage of projectiles hitting enemy ship's hull. Takes damage based on crew damage absorbed.</text>
 <text name="tooltip_lily_targeting_core">Dedicated Targeting Core: Marks rooms on the enemy ship. Marked rooms are more likely to be targeted, and projectiles aimed at them have bonus accuracy.</text>
 <text name="tooltip_lily_targeting_core_enemy">Dedicated Targeting Core: Marks rooms on your ship. Marked rooms are more likely to be targeted, and projectiles aimed at them have bonus accuracy.</text>
 <text name="tooltip_lily_ecm_suite">ECM Suite: Projects disruption signals that can affect enemy drones, missiles and systems.</text>
 <text name="tooltip_lily_ecm_suite_enemy">ECM Suite: Projects disruption signals that can affect your drones, missiles and systems.</text>
-<text name="tooltip_lily_aux_reactor">Aux. Reactor: Generates power to systems in excess of what regular reactor provides. Dangerous when damaged.</text>
-<text name="tooltip_lily_aux_reactor_enemy">Aux. Reactor: Generates power to systems in excess of what regular reactor provides. Dangerous when damaged.</text>
+<text name="tooltip_lily_aux_reactor">Aux. Compact Reactor: Provides extra power to your ship's systems. Dangerous when damaged.</text>
+<text name="tooltip_lily_aux_reactor_enemy">Aux. Compact Reactor: Provides extra power to the enemy ship's systems. Dangerous when damaged.</text>
 
 
 <text name="tooltip_lily_system_disabled">Disabled.</text>
@@ -38,14 +38,14 @@
 <text name="tooltip_lily_ablative_armor_level2_ion">HP: %s / Regen: %sx / Ion Resist: %s</text>
 <text name="tooltip_lily_ablative_armor_manning">Manning bonuses: 20/40/60% faster regen.</text>
 
-<text name="tooltip_lily_ecm_suite_disabled">Disabled: Active and passive effects are disabled and rapidly losing accumilated charges.</text>
+<text name="tooltip_lily_ecm_suite_disabled">Disabled: Active and passive effects are disabled and rapidly losing accumulated charges.</text>
 <text name="tooltip_lily_ecm_suite_level">%s Max Charges, %ss / Charge</text>
 
 
 
 <text name="tooltip_lily_infusion_bay_locked">This infusion is currently locked.</text>
 <text name="tooltip_lily_infusion_bay_activate_reconstitution">Activate the carried reconstitution infusions. Effects: </text>
-<text name="tooltip_lily_infusion_bay_activate_combatstimulant">Activate the carried combat stumulant infusions. Effects: </text>
+<text name="tooltip_lily_infusion_bay_activate_combatstimulant">Activate the carried combat stimulant infusions. Effects: </text>
 <text name="tooltip_lily_infusion_bay_activate_gaseous">Activate the carried gaseous infusions. Effects: </text>
 <text name="tooltip_lily_infusion_bay_activate_overloaded">Activate the carried overloaded infusions. Effects: </text>
 <text name="tooltip_lily_infusion_bay_activate_chaotic">Activate the carried chaotic infusions. Effects: </text>
@@ -54,12 +54,12 @@
 <text name="tooltip_lily_infusion_bay_activate_phoenix">Activate the carried phoenix infusions. Effects: </text>
 <text name="tooltip_lily_infusion_bay_effect_reconstitution">Grants 0.85x combat damage resistance, 1.5hp/s health regeneration, 0.5x movement speed for the duration. 45 HP/% heal, 14 second sickness.</text>
 <text name="tooltip_lily_infusion_bay_effect_combatstimulant">Grants 1.5x combat damage, door damage and movement speed, which diminishes over the course of the effect (1.25x after 5 seconds, 1.1x after 10 seconds). 15 HP/% heal, 21 second sickness.</text>
-<text name="tooltip_lily_infusion_bay_effect_gaseous">Grants Suffocation/fire/mind control immunity, same-ship teleporation, but combat damage is reduced to 0.5x. 30 HP/% heal, 7 second sickness.</text>
+<text name="tooltip_lily_infusion_bay_effect_gaseous">Grants Suffocation/fire/mind control immunity, same-ship teleportation, but combat damage is reduced to 0.5x. 30 HP/% heal, 7 second sickness.</text>
 <text name="tooltip_lily_infusion_bay_effect_overloaded">Stuns self and all nearby crew for 5s and deals 2 ion damage to system. Systems on your ship have 1 ion removed instead. 30 HP/% heal, 21 second sickness.</text>
-<text name="tooltip_lily_infusion_bay_effect_chaotic">Applies an effect of a random other infusion. Hopefully there isn't any adverse effects on your crew. 15 - 75 HP/% heal, 7 second sickness.</text>
+<text name="tooltip_lily_infusion_bay_effect_chaotic">Applies an effect of a random other infusion. Hopefully there aren't any adverse effects on your crew. 15 - 75 HP/% heal, 7 second sickness.</text>
 <text name="tooltip_lily_infusion_bay_effect_fireborne">Starts a fire in current room. Grants ability to heal from fires for the duration, but also makes your crew suffocate at rapid speed, even if they are normally immune. 15 HP/% heal, 21 second sickness.</text>
-<text name="tooltip_lily_infusion_bay_effect_explosive">Explodes, damaging all enemies in the room by 15 HP. System on enemy ships take 1 damage, while on your ship are repaired by 1 bar instead. 15 HP/% heal, 14 second sickness.</text>
-<text name="tooltip_lily_infusion_bay_effect_phoenix">Crew cannot die during the duration. If they take damage that would normally kill them, they are instead healed to full health and teleported to the Infusion Bay. When this effect triggers, allies in the same room get healed by 30 HP/%, and the Infusion Bay takes 1 unresistable ion damage with double lockout duration. Won't save your boarders if enemy ship explodes. 15 HP/% heal, 14 second sickness.</text>
+<text name="tooltip_lily_infusion_bay_effect_explosive">Explodes, damaging all enemies in the room by 15 HP. Systems on enemy ships take 1 damage, while those on your ship are repaired by 1 bar instead. 15 HP/% heal, 14 second sickness.</text>
+<text name="tooltip_lily_infusion_bay_effect_phoenix">Crew cannot die during the duration. If they take damage that would normally kill them, they are instead healed to full health and teleported to the Infusion Bay. When this effect triggers, allies in the same room get healed by 30 HP/%, and the Infusion Bay takes 1 irresistible ion damage with double lockout duration. Won't save your boarders if enemy ship explodes. 15 HP/% heal, 14 second sickness.</text>
 
 <text name="tooltip_lily_shock_neutralizer_button">Select the target room for Shock Neutralizer.\nHotkey: %s</text>
 
@@ -88,45 +88,43 @@
 <text name="tooltip_lily_"></text>
 -->
 
-<text name="tooltip_lily_aux_reactor_btn_auto">Auto mode: the reactor trims its own control rod to hold the heat setpoint. Yellow side tabs mean it is on.</text>
-<text name="tooltip_lily_aux_reactor_btn_scram">SCRAM: drives the control rod fully in at speed, holds it there for 5 seconds and turns auto mode off.</text>
-<text name="tooltip_lily_aux_reactor_btn_cable">Cable %s: click, then pick a system to route reactor power into it.</text>
-<!-- the ability tooltip is four lines, assembled in Lua: name, description,
-     cooldown, and the reason the key is grey when there is one -->
+<text name="tooltip_lily_aux_reactor_btn_auto">Auto mode: click to let the reactor trim its own control rod and hold the heat setpoint. Yellow side tabs mean it is on.</text>
+<text name="tooltip_lily_aux_reactor_btn_scram">SCRAM: click to drive the control rod fully in, hold it there for 5 seconds and turn auto mode off.</text>
+<text name="tooltip_lily_aux_reactor_btn_cable">Cable %s: click, then pick a system to route reactor power into.</text>
 <text name="tooltip_lily_aux_reactor_btn_ability">%s</text>
 <text name="tooltip_lily_aux_reactor_ability_cd">Cooldown: %s s</text>
-<text name="tooltip_lily_aux_reactor_ability_cd_none">Cooldown: none.</text>
+<text name="tooltip_lily_aux_reactor_ability_cd_none">Cooldown: none</text>
 <text name="tooltip_lily_aux_reactor_ability_ready">Ready</text>
-<text name="tooltip_lily_aux_reactor_ability_cooldown">Cooling down, %s s</text>
-<text name="tooltip_lily_aux_reactor_ability_active">Running, %s s left</text>
-<text name="tooltip_lily_aux_reactor_ability_tank">Running, uses the coolant tank</text>
+<text name="tooltip_lily_aux_reactor_ability_cooldown">Cooling down: %s s</text>
+<text name="tooltip_lily_aux_reactor_ability_active">Running: %s s left</text>
+<text name="tooltip_lily_aux_reactor_ability_tank">Running: burning the water tank</text>
 <text name="tooltip_lily_aux_reactor_tip_status">Core status: %s</text>
-<text name="tooltip_lily_aux_reactor_tip_heat">Heat: %s / %s - %s zone</text>
-<text name="tooltip_lily_aux_reactor_tip_fission">Fission: %s - safe limit %s</text>
-<text name="tooltip_lily_aux_reactor_tip_water">Coolant: %s%% of the tank</text>
+<text name="tooltip_lily_aux_reactor_tip_heat">Heat: %s / %s (%s zone)</text>
+<text name="tooltip_lily_aux_reactor_tip_fission">Fission: %s (safe limit %s)</text>
+<text name="tooltip_lily_aux_reactor_tip_water">Water: %s%% of the tank</text>
 <text name="tooltip_lily_aux_reactor_tip_power">Output: %s of %s power</text>
-<text name="tooltip_lily_aux_reactor_tip_rod">Control rod: %s%% - commanded %s%%</text>
+<text name="tooltip_lily_aux_reactor_tip_rod">Control rod: %s%% (commanded %s%%)</text>
 <text name="tooltip_lily_aux_reactor_tip_stability">Core stability: %s%%</text>
-<text name="tooltip_lily_aux_reactor_tip_hs_on">Heatsink loop: connected. Click the right key to cut it.</text>
-<text name="tooltip_lily_aux_reactor_tip_hs_off">Heatsink loop: cut. Click the left key to reconnect it.</text>
+<text name="tooltip_lily_aux_reactor_tip_hs_on">Heatsink loop: connected. Click the left key to cut it.</text>
+<text name="tooltip_lily_aux_reactor_tip_hs_off">Heatsink loop: cut. Click the right key to reconnect it.</text>
 <text name="tooltip_lily_aux_reactor_tip_hs_aug">Heatsink loop: needs the Extra Heatsinks augment.</text>
 <text name="tooltip_lily_aux_reactor_abname_locked">No ability</text>
-<text name="tooltip_lily_aux_reactor_abdesc_locked">Nothing is fitted. The menu under the panel chooses one.</text>
-<text name="tooltip_lily_aux_reactor_abname_rad">Radiation vent</text>
-<text name="tooltip_lily_aux_reactor_abdesc_rad">Dumps heat and fission, and floods the reactor room and the decks around it with radiation. Crew in there, yours or theirs, take the dose.</text>
-<text name="tooltip_lily_aux_reactor_abname_water">Water dump</text>
-<text name="tooltip_lily_aux_reactor_abdesc_water">Burns coolant to pull the core back down. Keeps running until the tank is nearly empty or the heat is back in the green.</text>
+<text name="tooltip_lily_aux_reactor_abdesc_locked">Nothing is fitted. Choose one from the reactor's upgrade menu.</text>
+<text name="tooltip_lily_aux_reactor_abname_rad">Radiation Vent</text>
+<text name="tooltip_lily_aux_reactor_abdesc_rad">Dumps heat and fission, and floods the reactor room and the decks around it with radiation. Crew caught in it, yours or a boarding party's, take the dose.</text>
+<text name="tooltip_lily_aux_reactor_abname_water">Water Dump</text>
+<text name="tooltip_lily_aux_reactor_abdesc_water">Burns water to pull the core back down. Keeps running until the tank is nearly empty or the heat is back in the green.</text>
 <text name="tooltip_lily_aux_reactor_abname_surge">Surge</text>
-<text name="tooltip_lily_aux_reactor_abdesc_surge">Feeds every cabled system extra power for %s s. Each one takes ion locks when the feed cuts.</text>
-<text name="tooltip_lily_aux_reactor_abname_nuke">Eject core</text>
+<text name="tooltip_lily_aux_reactor_abdesc_surge">Feeds every cabled system extra power for %s s. Every cabled system takes an ion lock when the feed cuts.</text>
+<text name="tooltip_lily_aux_reactor_abname_nuke">Nuke</text>
 <text name="tooltip_lily_aux_reactor_abdesc_nuke">Fires the core out of the ship as a warhead. The reactor stays dead until the housing is rebuilt.</text>
-<text name="tooltip_lily_aux_reactor_why_locked">No ability fitted.</text>
+<text name="tooltip_lily_aux_reactor_why_locked">Nothing fitted.</text>
 <text name="tooltip_lily_aux_reactor_why_cooldown">Cooling down.</text>
-<text name="tooltip_lily_aux_reactor_why_water">Coolant low: the tank is nearly empty.</text>
+<text name="tooltip_lily_aux_reactor_why_water">Water low: the tank is nearly empty.</text>
 <text name="tooltip_lily_aux_reactor_why_cold">The core is too cold to dump anything.</text>
 <text name="tooltip_lily_aux_reactor_why_fission">Fission is under 1% of the danger limit: nothing to vent.</text>
 <text name="tooltip_lily_aux_reactor_why_output">No electrical output to surge.</text>
 <text name="tooltip_lily_aux_reactor_why_cables">No systems cabled to the reactor.</text>
-<text name="tooltip_lily_aux_reactor_why_critical">Not critical: raise fission or heat first.</text>
+<text name="tooltip_lily_aux_reactor_why_critical">The core is not critical: raise fission or heat first.</text>
 <text name="tooltip_lily_aux_reactor_why_level">Needs a level %s reactor housing.</text>
 <text name="tooltip_lily_aux_reactor_why_missile">No missile in the rack to carry the core.</text>

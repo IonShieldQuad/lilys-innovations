@@ -1,4 +1,16 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.9.0
+Date: 2026-12-02
+  Changes:
+    - The Aux. Compact Reactor - finally there! A separate reactor systam; gives better power per scrap than main reactor and immune to ion storms, but it can be damaged and you have to manage it. Can even get up to +50% extra power over baseline if you are willing to risk it.
+	- Basic chain is: control rod -> criticality -> fission -> heat (+water) -> power
+    - Has abilities if you install an augment, swappable: Water Dump, Radiation Vent, Surge and Nuke.
+    - New augment: Early Warning System. Draws arrows pointitng at every incoming shot, before it shows up on screen. Needs Sensors level 2.
+    - Infusion Bay costs 45 scrap now instead of 55.
+    - Bay power can be raised and lowered with D and Shift+D.
+    - Infusions wear off when the bay is gone, instead of lingering forever.
+    - Some art and typo fixes.
+---------------------------------------------------------------------------------------------------
 Version: 1.8.5
 Date: 2026-03-07
   Changes:

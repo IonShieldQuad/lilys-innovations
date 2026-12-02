@@ -30,7 +30,7 @@
     <mod-append:choice req="lily_ecm_suite" lvl="3" blue="false">
         <text>Present your ECM Suite system.</text>
         <event>
-            <text>"ECM Suite - so v-v-versatile and innovatve! Enemy [drones]: no longer pose a threat to you! For your effecive c-c-countermeasures: I provide Grant of ECM! Grant of ECM! Save it - for the future!"</text>
+            <text>"ECM Suite - so v-v-versatile and innovative! Enemy [drones]: no longer pose a threat to you! For your effective c-c-countermeasures: I provide Grant of ECM! Grant of ECM! Save it - for the future!"</text>
             <achievement>ACH_BOON_LILY_ECM_SUITE</achievement>
             <metaVariable name="prof_e_boon_lily_ecm_suite" op="set" val="1"/>
             <variable name="ach_boon_lily_ecm_suite" op="set" val="1"/>
@@ -92,6 +92,19 @@
             </choice>
         </event>
     </mod-append:choice>
+    <mod-append:choice req="lily_aux_reactor" lvl="8" blue="false">
+        <text>Present your Aux. Compact Reactor.</text>
+        <event>
+            <text>"This: a reactor! Non-standard, does not look s-s-safe. But: a lot of power it does provide! For your courage: I provide Grant of I-Irradiation! Grant of Irradiation! Save it - for the future! And keep your crew away from it."</text>
+            <achievement>ACH_BOON_LILY_AUX_REACTOR</achievement>
+            <metaVariable name="prof_e_boon_lily_aux_reactor" op="set" val="1"/>
+            <variable name="ach_boon_lily_aux_reactor" op="set" val="1"/>
+            <choice hidden="true">
+                <text>Continue...</text>
+                <event load="THE_JUDGES_ENGI_ADVICE"/>
+            </choice>
+        </event>
+    </mod-append:choice>
 </mod:findName>
 
 <mod:findName type="event" name="THE_JUDGES_VARIABLE_CLEAR">
@@ -102,6 +115,7 @@
     <mod-append:metaVariable name="prof_e_boon_lily_shock_neutralizer" op="set" val="0"/>
     <mod-append:metaVariable name="prof_e_boon_lily_system_bracers" op="set" val="0"/>
     <mod-append:metaVariable name="prof_e_boon_lily_fiber_liner" op="set" val="0"/>
+    <mod-append:metaVariable name="prof_e_boon_lily_aux_reactor" op="set" val="0"/>
 </mod:findName>
 
 </FTL>

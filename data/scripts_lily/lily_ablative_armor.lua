@@ -1254,7 +1254,7 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA_HIT, function(ship, 
                             target.velocity = Hyperspace.Pointf(target.velocity.x / (18.333 * time_increment(true)), target.velocity.y / (18.333 * time_increment(true)))
                         end
                     end
-                    Hyperspace.Sounds:PlaySoundMix("smallExplosion", -1, false)
+                    --Hyperspace.Sounds:PlaySoundMix("smallExplosion", -1, false)
                     Hyperspace.Sounds:PlaySoundMix("smallExplosion", -1, false)
                         for i = 1, math.floor(maxLayers / 2), 1 do
                         if #targets > 0 then

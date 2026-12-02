@@ -1,60 +1,6 @@
 local userdata_table = mods.multiverse.userdata_table
 local vter = mods.multiverse.vter
 
---[[
-script.on_internal_event(Defines.InternalEvents.CONSTRUCT_SPACEDRONE, function(drone)
-    print("CONSTRUCTED")
-    print(drone.blueprint.name)
-    print("Deployed: " .. tostring(drone.deployed))
-    print("ID: " .. tostring(drone.iShipId))
-    print("Boarder: " .. (drone:GetBoardingDrone() and "true" or "false"))
-    local importantSystemList = {}
-    importantSystemList["weapons"] = true
-    importantSystemList["shields"] = true
-    importantSystemList["cloaking"] = true
-    
-    if drone:GetBoardingDrone() then
-        local tspace = drone.destinationSpace
-        local otherShipManager = Hyperspace.ships(tspace)
-        print("Target: " .. (drone.destinationLocation and (drone.destinationLocation.x .. "/" .. drone.destinationLocation.y) or "nil"))
-        print("DestRoom: " ..
-            tostring(otherShipManager.ship:GetSelectedRoomId(drone.destinationLocation.x,
-                drone.destinationLocation.y, false)))
-
-        local targets = {}
-        local targets2 = {}
-
-        local systems = otherShipManager.vSystemList
-
-        for system in vter(systems) do
-            ---@type Hyperspace.ShipSystem
-            system = system
-            if importantSystemList[system.name] then
-                targets[#targets + 1] = system:GetRoomId()
-            else
-                targets2[#targets2 + 1] = system:GetRoomId()
-            end
-        end
-
-        local target = nil
-        if #targets > 0 then
-            target = targets[math.random(#targets)]
-        elseif #targets2 > 0 then
-            target = targets2[math.random(#targets2)]
-        end
-
-
-        if target then
-            drone.destinationLocation = otherShipManager:GetRoomCenter(target)
-        end
-
-        print("NewTarget: " .. (drone.destinationLocation and (drone.destinationLocation.x .. "/" .. drone.destinationLocation.y) or "nil"))
-        print("NewDestRoom: " ..
-            tostring(otherShipManager.ship:GetSelectedRoomId(drone.destinationLocation.x,
-                drone.destinationLocation.y, false)))
-    end
-end)
---]]
 
 local sun = false
 
@@ -295,7 +241,7 @@ script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(shipManager)
                                     drone.pointTarget = drone.destinationLocation
                                     if drone.currentSpace == drone.destinationSpace then
                                         local velocity = drone.speedVector
-                                        local speed = math.sqrt(velocity.x * velocity.x + velocity.y + velocity.y)
+                                        local speed = math.sqrt(velocity.x * velocity.x + velocity.y * velocity.y)
                                         local pos = drone.currentLocation
                                         local tgt = drone.destinationLocation
                                         ---@type Hyperspace.Pointf
@@ -414,19 +360,7 @@ local function ew_getShipCenterLocal(shipManager)
     return cx, cy
 end
 
--- Where a ray from (ox,oy) toward (dx,dy) (normalized) exits the visible box
-local function ew_rayExit(ox, oy, dx, dy)
-    local tx = math.huge
-    if dx > 0 then tx = (ewRealVisibleW - ox) / dx
-    elseif dx < 0 then tx = (0 - ox) / dx end
-    local ty = math.huge
-    if dy > 0 then ty = (EW_VISIBLE_H - oy) / dy
-    elseif dy < 0 then ty = (0 - oy) / dy end
-    local t = math.min(tx, ty)
-    if t == math.huge or t <= 0 then return nil end
-    return ox + t * dx, oy + t * dy
-end
-
+-- arrow colour by projectile type (drone shots tagged in DRONE_FIRE)
 local function ew_getArrowColor(proj)
     if userdata_table(proj, "mods.lilyinno.earlywarning").isDrone then
         return Graphics.GL_Color(1, 0.2, 1, 1)
@@ -457,46 +391,6 @@ local function ew_drawPrimitive(ex, ey, angleDeg, color)
     Graphics.CSurface.GL_RemoveColorTint()
     Graphics.CSurface.GL_PopMatrix()
 end
-local function ew_drawArrow(ex, ey, angleDeg, color)
-    local outlineColor = Graphics.GL_Color(0.0, 0.0, 0.0, 1)
-    local width = 6
-    local shaftLen = 24
-    local chevronLen = 16
-    Graphics.CSurface.GL_PushMatrix()
-    Graphics.CSurface.GL_Translate(ex, ey, 0)
-    Graphics.CSurface.GL_Rotate(angleDeg + 180, 0, 0, 1)
-    -- Shaft
-    Graphics.CSurface.GL_DrawRect(-1, -(width / 2) - 1, shaftLen + 2, width + 2, outlineColor)
-    -- Chevron head
-    Graphics.CSurface.GL_PushMatrix()
-    Graphics.CSurface.GL_Translate(shaftLen + width, 0, 0)
-    Graphics.CSurface.GL_Rotate(-45 + 180, 0, 0, 1)
-    Graphics.CSurface.GL_DrawRect(-1, -1, chevronLen + 2, width + 2, outlineColor)
-    Graphics.CSurface.GL_Rotate(90, 0, 0, 1)
-    Graphics.CSurface.GL_DrawRect(-1, -width - 1, chevronLen + 2, width + 2, outlineColor)
-    Graphics.CSurface.GL_PopMatrix()
-    -- Shaft
-    Graphics.CSurface.GL_DrawRect(0, -(width / 2), shaftLen, width, color)
-    -- Chevron head
-    Graphics.CSurface.GL_PushMatrix()
-    Graphics.CSurface.GL_Translate(shaftLen + width, 0, 0)
-    Graphics.CSurface.GL_Rotate(-45 + 180, 0, 0, 1)
-    Graphics.CSurface.GL_DrawRect(0, 0, chevronLen, width, color)
-    Graphics.CSurface.GL_Rotate(90, 0, 0, 1)
-    Graphics.CSurface.GL_DrawRect(0, -width, chevronLen, width, color)
-    Graphics.CSurface.GL_PopMatrix()
-    Graphics.CSurface.GL_PopMatrix()
-end
-
--- Debug: long ray from the ship center toward the projectile's direction
-local function ew_drawRay(originX, originY, angleDeg, color, length)
-    Graphics.CSurface.GL_PushMatrix()
-    Graphics.CSurface.GL_Translate(originX, originY, 0)
-    Graphics.CSurface.GL_Rotate(angleDeg, 0, 0, 1)
-    Graphics.CSurface.GL_DrawRect(0, -1, length, 2, color)
-    Graphics.CSurface.GL_PopMatrix()
-end
-
 -- Tag drone-fired projectiles so they can be colored differently
 script.on_internal_event(Defines.InternalEvents.DRONE_FIRE, function(projectile, spacedrone)
     if projectile then
@@ -607,37 +501,19 @@ script.on_render_event(Defines.RenderEvents.MOUSE_CONTROL, function()
             local playerCenterX = playerOriginX + centerLocalX
             local playerCenterY = playerOriginY + centerLocalY
             local sensorLevel = shipManager:GetSystem(SYS_SENSORS):GetEffectivePower()
-            ewRealVisibleW = EW_VISIBLE_W
-            if Hyperspace.ships.enemy then
-                ewRealVisibleW = combatControl.position.x +  0.5 * combatControl.targetPosition.x
-            end
 
-            -- DEBUG
-            --print(string.format("[EW] lvl=%d origin=(%.1f,%.1f) centerLocal=(%.1f,%.1f) playerCenter=(%.1f,%.1f)",
-            --    sensorLevel, playerOriginX, playerOriginY, centerLocalX, centerLocalY, playerCenterX, playerCenterY))
             if sensorLevel >= 2 then
                 for proj in vter(spaceManager.projectiles) do
                     ---@type Hyperspace.Projectile
                     proj = proj
                     if proj and proj.position and proj.ownerId ~= shipManager.iShipId
                         and proj.destinationSpace == shipManager.iShipId then
-                        if proj:GetType() == 5 then
-                            -- DEBUG
-                            --print("[EW] skipped beam (type=5)")
-                        else
+                        if proj:GetType() ~= 5 then
                             local inEnemySpace = proj.currentSpace == (1 - shipManager.iShipId)
                             local px = proj.position.x + playerOriginX
                             local py = proj.position.y + playerOriginY
                             local inVisibleBox = px >= 0 and px <= ewRealVisibleW and py >= 0 and py <= EW_VISIBLE_H
                             local show = inEnemySpace or (proj.currentSpace == shipManager.iShipId and not inVisibleBox and not (proj.passedTarget or proj.missed))
-                            -- DEBUG
-                            --print(string.format("[EW] proj type=%d owner=%d cur=%d dest=%d pos=(%.1f,%.1f) screen=(%.1f,%.1f) heading=%s entryAngle=%s target=(%s,%s) inEnemy=%s inBox=%s show=%s",
-                                -- proj:GetType(), proj.ownerId, proj.currentSpace, proj.destinationSpace,
-                                -- proj.position.x, proj.position.y, px, py,
-                                -- tostring(proj.heading), tostring(proj.entryAngle),
-                                -- proj.target and tostring(proj.target.x) or "nil",
-                                -- proj.target and tostring(proj.target.y) or "nil",
-                                -- tostring(inEnemySpace), tostring(inVisibleBox), tostring(show)))
                             if show then
                                 -- Origin: ship center at lvl 2, impact point at lvl 3+
                                 local originX, originY
@@ -666,7 +542,7 @@ script.on_render_event(Defines.RenderEvents.MOUSE_CONTROL, function()
                                 end
 
                                 local originOnScreen = originX > 0 and originX < ewRealVisibleW and originY > 0 and originY < EW_VISIBLE_H
-                                if originOnScreen then
+                                if originOnScreen and angleDeg then
                                     local angleRad = math.rad(angleDeg)
                                     local dx = math.cos(angleRad)
                                     local dy = math.sin(angleRad)
@@ -675,23 +551,8 @@ script.on_render_event(Defines.RenderEvents.MOUSE_CONTROL, function()
 
                                     local xhit, yhit = intersect_ray_with_rect(origin, angleRad, rect, 30)
 
-                                    --print(originX, originY, angleRad, xhit, yhit)
-
-                                    if angleDeg and xhit and yhit then
-                                        -- DEBUG
-                                        -- print(string.format("[EW] origin=(%.1f,%.1f) angle=%.1fdeg",
-                                        -- originX, originY, angleDeg))
+                                    if xhit and yhit then
                                         ew_drawPrimitive(xhit, yhit, angleDeg, ew_getArrowColor(proj))
-                                        -- if sensorLevel >= 3 then
-                                        --     ew_drawArrow(originX, originY, angleDeg, ew_getArrowColor(proj))
-                                        -- else
-                                        --     local rad = math.rad(angleDeg)
-                                        --     local ex, ey = ew_rayExit(originX, originY, math.cos(rad), math.sin(rad))
-                                        --     if ex then
-                                        --         local rayLen = math.sqrt((ex - originX) ^ 2 + (ey - originY) ^ 2)
-                                        --         ew_drawRay(originX, originY, angleDeg, ew_getArrowColor(proj), rayLen)
-                                        --     end
-                                        -- end
                                     end
                                 end
                             end

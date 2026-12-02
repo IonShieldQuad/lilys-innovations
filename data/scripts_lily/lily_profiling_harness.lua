@@ -1,18 +1,7 @@
 --[[
-profiling_harness.lua -- v2: enter/exit manual timing
-
-How it works:
-  1. Inside each hot handler (SHIP_LOOP, CREW_LOOP), add:
-       mods.lilyinno.profiler.enter("label")
-     at the top of the handler body, and:
-       mods.lilyinno.profiler.exit("label")
-     just before the closing 'end' of that handler.
-
-  2. Toggle profiling with:
-       mods.lilyinno.profiler.enabled = true
-
-  3. Reports print to FTL console every 5 seconds.
---]]
+profiler v2: profiler.enter(label) at the top of a hot handler, profiler.exit(label) at the end.
+Enable with mods.lilyinno.profiler.enabled = true; a report prints every 5 s.
+]]
 
 if not mods.lilyinno then mods.lilyinno = {} end
 if not mods.lilyinno.profiler then
@@ -115,4 +104,3 @@ function P.tick()
     end
 end
 
-print("[PROFILER v2] Loaded. Toggle: mods.lilyinno.profiler.enabled = true")

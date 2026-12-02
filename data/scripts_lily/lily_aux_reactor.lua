@@ -5,7 +5,6 @@ local vter = mods.multiverse.vter
 mods.lilyinno.auxreactor = {}
 local SYS_REACTOR = Hyperspace.ShipSystem.NameToSystemId("lily_aux_reactor")
 
-
 -- written by kokoro
 local function convertMousePositionToEnemyShipPosition(mousePosition)
     local cApp = Hyperspace.Global.GetInstance():GetCApp()
@@ -43,8 +42,7 @@ local function global_pos_to_player_pos(mousePosition)
     return Hyperspace.Point(mousePosition.x - playerPosition.x, mousePosition.y - playerPosition.y)
 end
 
--- Returns a table where the indices are the IDs of all rooms adjacent to the given room
--- and the values are the rooms' coordinates
+-- room id -> room corner point
 local function get_adjacent_rooms(shipId, roomId, diagonals)
     local shipGraph = Hyperspace.ShipGraph.GetShipInfo(shipId)
     local roomShape = shipGraph:GetRoomShape(roomId)
@@ -76,19 +74,8 @@ end
 -- Per-frame tracking (reset in SHIP_LOOP)
 local currentRadiationAmount = {}
 local reactorRoom = {}
-currentRadiationAmount[0] = 0
-currentRadiationAmount[1] = 0
-reactorRoom[0] = -1
-reactorRoom[1] = -1
 
--- Save/load state
 local loadComplete = {}
-loadComplete[0] = false
-loadComplete[1] = false
-
--- ============================================================
--- CONSTANTS
--- ============================================================
 
 local WATER_PUMP_RATE        = 1.0
 local MAX_WATER              = 100
@@ -107,11 +94,6 @@ local WATER_FISSION_COEFF = 0.4
 local K_BASE                 = 0.40
 local K_ROD                  = 1.20
 local ROD_SPEED_COEFF        = 0.005
-
---- crit_terms() - the reactivity sum in one place - lives further down, just
---- above uiPrim(): the main chunk sits at the 200-local ceiling, so it cannot be
---- declared here among the constants.  Its aether tuning table (local AE) is
---- defined beside it for the same reason.
 
 local ROD_GAINS_AUTO = { kp = 1.0, ki = 0.2, kd = 0.1, maxUp = 3.75, maxDown = 6.25 }
 local ROD_GAINS_MANUAL = { kp = 3.0, ki = 1.0, kd = 0.5, maxUp = 10, maxDown = 20 }
@@ -136,17 +118,11 @@ local MAX_HEAT_SOFT     = 3000
 
 local HEAT_AUTO_SETPOINT = (NOMINAL_LIMIT + NOMINAL_TEMP) / 2
 
--- SCRAM: rods drive in far faster than the PID ever would, but it is still a
--- travel.  Once the rod bottoms out the state is held for SCRAM_HOLD seconds so
--- the reactor cannot simply be restarted on the same frame.
+-- SCRAM drives the rod in fast, then holds it for SCRAM_HOLD seconds
 local SCRAM_ROD_SPEED = 62.5     -- rod %/s, vs 20 for a manual pull
 local SCRAM_HOLD      = 5.0      -- seconds at rod 0 before scram clears
 
--- ============================================================
--- ABILITY TUNING
--- ============================================================
--- nuke is the longest cold, and it is paid after the core is rebuilt: the
--- shot spends the reactor itself.  Re-tunable.
+-- nuke has the longest cooldown: the shot spends the reactor itself
 local AB_COOLDOWN      = { water = 8, rad = 25, surge = 30, nuke = 40 }
 local NUKE_MISSILES    = 1        -- rounds the warhead needs in the rack
 local WATER_DUMP_RATE  = 6.0      -- water units/s burned while dumping
@@ -162,31 +138,25 @@ local SURGE_POWER      = 1        -- extra power per connected system
 local NUKE_MIN_FISSION = 1.0      -- share of the safe limit needed to eject
 local NUKE_MIN_LEVEL   = 5        -- reactor level required to fit and fire it
 
--- Surge payoff, per point of power actually delivered to the cabled system: the
--- feed is recorded in SET_BONUS_POWER rather than guessed from the cable count,
--- so a system receiving two power gets twice the boost of one receiving a single
--- point.  The first three are on the same scale the battery's Surge Overdrive
--- uses; `ion` is the discharge every fed system takes when the surge ends (a
--- system with no ion capacity in its room still takes the lock - FTL applies it
--- to the room, not the crew).
+local nukeData = {}
+nukeData[0] = {}
+nukeData[1] = {}
+
+
+-- per point of power actually fed to the cabled system; ion is the discharge when it ends
 local SURGE_BOOST = {
     shield = 0.05,   -- SHIELD_RECHARGE: +5 % per point of power fed to shields
     weapon = 0.02,   -- AUTO_COOLDOWN:   +2 % per point of power fed to weapons
     dodge  = 1.5,    -- evasion:        +1.5 % per point of power fed to engines
     ion    = 2,      -- ion bars taken by each cabled system at the end
 }
--- Two bars, but five seconds: the engine charges five seconds per ion point, so
--- the lock timer is cut back after the discharge lands.
-local SURGE_ION_SECONDS = 10.0
 
 -- Core stability
 local STABILITY_MAX              = 100
 local STABILITY_HEAT_DRAIN       = 6.0
 local STABILITY_FISSION_DRAIN    = 0.5
 
--- The sound module is its own file (this chunk is at the 200-local ceiling) and
--- must quantise the same quantities this one computes, so the units it needs
--- are published here instead of being copied there.
+-- the sound module quantises the same values, so they are published here
 mods.lilyinno.auxreactor.constants = {
     FISSION_DANGER = FISSION_DANGER,
     MIN_FISSION = MIN_FISSION,
@@ -247,28 +217,13 @@ local HS_COOLING_RATE   = 5
 local HS_SATURATION     = 100
 local HS_DRAIN_RATE     = 3
 
-local AUG_COOLRUNNING    = "UPG_LILY_REACTOR_COOLRUNNING"
-local AUG_EX_COOLRUNNING = "EX_LILY_REACTOR_COOLRUNNING"
 local AUG_CASING         = "UPG_LILY_REACTOR_CASING"
-local AUG_EX_CASING      = "EX_LILY_REACTOR_CASING"
 local AUG_CONTAINMENT    = "UPG_LILY_REACTOR_CONTAINMENT"
-local AUG_EX_CONTAINMENT = "EX_LILY_REACTOR_CONTAINMENT"
 local AUG_HEATSINKS      = "UPG_LILY_REACTOR_HEATSINKS"
 local AUG_AETHER         = "UPG_LILY_REACTOR_AETHER"
 local AUG_ABILITIES      = "UPG_LILY_REACTOR_ABILITIES"
-local AUG_EX_HEATSINKS   = "EX_LILY_REACTOR_HEATSINKS"
 
--- ============================================================
--- GUI LAYOUT
--- Every number here is baked into the textures by
--- graphics/reactor_ui/compose_reactor_ui.py; ui_manifest.json in that folder is
--- the generator-side source of truth.  Coordinates are RELATIVE TO THE ANCHOR
--- (canvas pixels), and every layer PNG is the same canvas with its art already
--- placed, so a single anchor places the whole panel.
--- ============================================================
--- Layout numbers live in one table: the main chunk sits at Lua's 200-local
--- ceiling, so 42 separate locals would push it over and the engine would fail to
--- load the whole script.
+-- GUI layout is baked by graphics/reactor_ui/compose_reactor_ui.py; offsets are from the anchor
 local U = {
     REACTOR_X = 37, REACTOR_Y = -114,      -- anchor on the system box
     PAD = 5,                                -- transparent glow margin baked in
@@ -300,37 +255,20 @@ local U = {
     HS_CAPSULE = { x = 24, y = 27, w = 19, h = 7 },
 }
 
--- primitives are loaded twice, once per panel variant: "" is the full panel
--- (with the heatsink row), "_c" the compact one whose body sits 10 px higher.
--- Baking both means the render never translates and nothing can drift.
+-- both panel variants are baked, so the render never translates
 local PRIM
 local baseCompactPrim
 
 local STATUS_KEYS = { "offline", "stall", "nominal", "heating",
                       "warning", "danger", "goodbye" }
 local ARC_KEYS = { "stall", "heating", "nominal", "warning", "danger", "meltdown" }
-local BTN_PAL = { "dim", "lit", "hot" }        -- disabled / enabled / hover
-local BTN_SUFFIX = { dim = "off", lit = "on", hot = "select2" }
-
 -- ability key: locked plus the five the player can unlock
 local ABILITY_KEYS = { "locked", "rad", "water", "surge", "nuke" }
 local ABILITY_SET = {}
 for _, k in ipairs(ABILITY_KEYS) do ABILITY_SET[k] = true end
 
--- every button icon; the ones in BTN_TOGGLES also ship a "t" variant whose two
--- yellow side tabs mean "toggled on"
-local BTN_KEYS = { "auto", "scram", "1", "2", "3", "4",
-                   "locked", "rad", "nuke", "water", "vent", "surge" }
-local BTN_TOGGLES = { auto = true, ["1"] = true, ["2"] = true, ["3"] = true, ["4"] = true }
-
 -- CRT trace phase, advanced once per tick so the scope animates
 local oscPhase = 0
-
--- The warhead carries its own payload: Multiverse's userdata_table hangs a Lua
--- table off the projectile object itself, so nothing outside the shot knows
--- anything about it and there is no in-flight bookkeeping to go stale.
-local userdata_table = mods.multiverse and mods.multiverse.userdata_table
-local NUKE_NS = "mods.lilyinno.auxreactor"
 
 -- Explosion animation tracking
 local reactAnimations = {}
@@ -353,10 +291,7 @@ local roomRadhazard = {}
 local rcvIndicatorMain
 local rcvIndicator = {}
 
--- heat (0..DANGER_LIMIT) -> arc sweep fraction.  Five zones are drawn; the
--- meltdown zone still exists mechanically but is not marked on the gauge, which
--- simply stays pegged at full.  The shares keep the proportions of the old
--- linear bar so the gauge reads the same.
+-- heat -> arc sweep; the meltdown zone pegs at full instead of being marked
 local ARC_ZONES = {
     { tMax = 100,  f0 = 0.00, f1 = 0.20 },
     { tMax = 200,  f0 = 0.20, f1 = 0.40 },
@@ -365,9 +300,7 @@ local ARC_ZONES = {
     { tMax = 1400, f0 = 0.8, f1 = 1.00 },
 }
 
--- Baked arc-clipping geometry: see graphics/reactor_ui/gen_arc_geometry.py.
--- x, y0, y1, t0, t1 -- t is the sweep parameter (0 cold -> 1 hot); t falls with
--- y on the left arm and rises with y on the right arm.
+-- baked arc clipping (graphics/reactor_ui/gen_arc_geometry.py): x, y0, y1, t0, t1
 local ARC_SEGS = {
     0,10,18,0.123,0.022, 1,9,19,0.142,0.014, 2,8,20,0.162,0.005, 3,7,21,0.182,-0.005,
     4,6,21,0.201,0.002, 5,5,21,0.221,0.010, 6,4,21,0.240,0.019, 7,4,21,0.252,0.029,
@@ -386,31 +319,14 @@ local ARC_SEGS = {
     48,10,18,0.885,0.986,
 }
 
---- Aether rod reactivity map.  This is a self-regulating core: its temperature
---- coefficient is NEGATIVE and steep, so a given rod setting settles at a
---- TEMPERATURE rather than at a fission rate.
----   heatBonus = tempTerm - AE.HEAT_RATE * dT/dt   (both clamped)
---- HEAT_FLIP is the kelvin where the temperature term crosses zero, so raising
---- it moves the whole self-regulation band hotter; HEAT_SLOPE is how much
---- reactivity a kelvin is worth, i.e. how hard the core fights an excursion and
---- how far the rod has to travel between cold and hot.
---- HEAT_RATE is the damper.  Fission integrates criticality and heat integrates
---- fission, so a temperature coefficient alone gives a pure double integrator:
---- with a rod parked by hand the core rings between ~380 and ~930 K for as long
---- as the organic heat noise keeps exciting it, and the swings take it into the
---- fire band.  Reactivity that answers the temperature *ramp* adds the missing
---- first-derivative term and any load transient settles instead of ringing.
---- tools/test_aether_loop.lua sweeps all of it.
---- One table, not seven locals: the main chunk is at the 200-local ceiling.
+--- Aether rod: negative temperature coefficient, so a rod setting settles at a temperature.
 local AE = {
     HEAT_FLIP     = 100,   -- K, where the temperature term is zero
     HEAT_SLOPE    = 0.002, -- reactivity per K (negative: hotter = less reactive)
     HEAT_COLD     = 0.60,  -- cap on the positive/cold side (a cold core is prompt)
     HEAT_HOT      = 1.00,  -- cap on the negative/hot side (how far it can damp)
     HEAT_RATE     = 0.05,  -- reactivity per K/s of ramp (the damper)
-    HEAT_RATE_MAX = 5.0,   -- cap on the ramp input, K/s: with HEAT_RATE it
-                           -- bounds the damper at 0.25 reactivity, the same
-                           -- authority the auto controller's crit clamp has
+    HEAT_RATE_MAX = 5.0,   -- cap on the ramp input, K/s: bounds the damper at 0.25
     VOID_COEFF    = 0.40,  -- reactivity per full water tank (wet = more reactive)
 }
 
@@ -421,21 +337,16 @@ local function crit_terms(state, aether)
     local speed = state.rodSpeed or 0
     local voidBonus, heatBonus, rodTerm, speedTerm
     if aether then
-        -- aether rod: void and heat scale the other way round, and rod speed
-        -- adds reactivity instead of subtracting it.  The position term keeps
-        -- its sign - a retracted rod is still the hot end, otherwise the core
-        -- could never be started at all.
+        -- aether: void and heat scale the other way round, rod speed adds reactivity;
+        -- the position term keeps its sign or the core could never be started
         voidBonus = (water / MAX_WATER) * AE.VOID_COEFF
-        -- written out rather than via clamp(): clamp() is declared below this
-        -- function, and a local is only visible below its own line
+        -- not clamp(): a local is only visible below its own line
         local tempTerm = math.max(-AE.HEAT_HOT,
                          math.min(AE.HEAT_COLD, (AE.HEAT_FLIP - heat) * AE.HEAT_SLOPE))
         local rate = state.heatRate or 0
         if rate > AE.HEAT_RATE_MAX then rate = AE.HEAT_RATE_MAX
         elseif rate < -AE.HEAT_RATE_MAX then rate = -AE.HEAT_RATE_MAX end
-        -- rising core = less reactive, falling core = more reactive: the damper
-        -- must take away on the way up and give back on the way down, so this is
-        -- a subtraction and the coefficient is positive
+        -- rising core = less reactive: the damper subtracts, so the coefficient is positive
         heatBonus = tempTerm - rate * AE.HEAT_RATE
         rodTerm = K_ROD * rod * (1 + voidBonus + heatBonus)
         speedTerm = speed * ROD_SPEED_COEFF
@@ -455,7 +366,7 @@ local function uiPrim(path, tint)
 end
 
 local function load_prim_set()
-    local t = { arc = {}, btn = {}, status = {}, statusC = {} }
+    local t = { arc = {}, status = {}, statusC = {} }
     t.base = uiPrim("systemUI/lily_aux_reactor2_base.png")
     for _, n in ipairs(ARC_KEYS) do
         t.arc[n] = uiPrim("systemUI/lily_aux_reactor2_arc_" .. n .. ".png")
@@ -482,26 +393,14 @@ local function load_prim_set()
     t.crtOn = uiPrim("systemUI/lily_aux_reactor2_crt_on.png")
     t.crtOff = uiPrim("systemUI/lily_aux_reactor2_crt_off.png")
     t.crtHazard = uiPrim("systemUI/lily_aux_reactor2_crt_hazard.png")
-    for _, icon in ipairs(BTN_KEYS) do
-        local variants = BTN_TOGGLES[icon] and { "n", "t" } or { "n" }
-        for _, var in ipairs(variants) do
-            for _, pal in ipairs(BTN_PAL) do
-                t.btn[icon .. "_" .. var .. "_" .. pal] =
-                    uiPrim("systemUI/lily_aux_reactor2_btn_" .. icon .. "_" .. var .. "_"
-                           .. BTN_SUFFIX[pal] .. ".png")
-            end
-        end
-    end
     return t
 end
 
 script.on_init(function(newGame)
-    loadComplete[0] = false
-    loadComplete[1] = false
+    loadComplete = {}
 
     PRIM = load_prim_set()
-    -- the compact panel is only a shorter frame: it is drawn COMPACT_SHIFT px
-    -- lower so the header follows it while every gauge stays exactly in place
+    -- the compact panel is the same frame drawn COMPACT_SHIFT px lower
     baseCompactPrim = uiPrim("systemUI/lily_aux_reactor2_base_c.png")
 
     connectCrosshair = Hyperspace.Resources:CreateImagePrimitiveString(
@@ -532,10 +431,6 @@ script.on_init(function(newGame)
     end
 end)
 
--- ============================================================
--- UTILITY
--- ============================================================
-
 local function clamp(val, lo, hi)
     if val < lo then return lo end
     if val > hi then return hi end
@@ -555,13 +450,7 @@ local function hasReactorAug(shipManager, augBase)
            mods.lilyinno.hasAug(shipManager, "EX_" .. augBase:sub(5))
 end
 
--- ============================================================
--- INSTALLED ABILITY
--- ============================================================
-
--- The key has no setter: the storage menu writes a player variable and the
--- panel reads it, exactly like the infusion bay's fourth slot.  Index order is
--- the menu order below.
+-- the storage menu writes the player variable; index order is the menu order
 local ABILITY_SELECT_VAR = "lily_aux_reactor_ability_select"
 local ABILITY_BY_INDEX = { "water", "rad", "surge", "nuke" }
 
@@ -572,20 +461,14 @@ local function get_installed_ability(shipManager)
     if hasReactorAug(shipManager, AUG_ABILITIES) == 0 then return "locked" end
     local v = Hyperspace.playerVariables[ABILITY_SELECT_VAR]
     local name = v and ABILITY_BY_INDEX[v] or nil
-    -- A level-4 housing is not a reason to hide the ability: the key stays
-    -- visible and greyed and the tooltip names the level it needs.  Hiding it
-    -- reads as "the ability is missing", which is exactly how it was reported.
+    -- keep the key visible and greyed; hiding it reads as "ability missing"
     if not name then return "locked" end
     return name
 end
 
--- ============================================================
--- HEAT ZONE
--- ============================================================
-
 local function getHeatZone(heat)
     if heat <= 0 then
-        return { name = "OFF", color = "blue", id = 0 }
+        return { name = "Cold", color = "blue", id = 0 }
     elseif heat < STALL_TEMP then
         return { name = "Stall", color = "blue", id = 1 }
     elseif heat < HEATING_LIMIT then
@@ -611,13 +494,12 @@ local HEAT_ZONES = {
     { name = "meltdown", tMin = 1400, tMax = 3000,  px = 58, w = 7 },
 }
 
-local function getPowerZoneMultiplier(heat, hasCoolRunning)
+local function getPowerZoneMultiplier(heat)
     if heat < STALL_TEMP then return 0 end
     if heat < HEATING_LIMIT then
         return (heat - STALL_TEMP) / (HEATING_LIMIT - STALL_TEMP)
     end
     if heat < NOMINAL_LIMIT then return 1.0 end
-    if hasCoolRunning then return 1.0 end
     if heat < WARNING_LIMIT then
         return 1.0 + 0.5 * (heat - (NOMINAL_LIMIT + NOMINAL_TEMP) / 2) / (WARNING_LIMIT - (NOMINAL_LIMIT + NOMINAL_TEMP) / 2)
     end
@@ -628,14 +510,9 @@ local function getPowerZoneMultiplier(heat, hasCoolRunning)
     return 0.0
 end
 
--- ============================================================
--- COOLING & HEATSINKS
--- ============================================================
-
 local function isHeatsinkActive(heat, shipManager)
     if hasReactorAug(shipManager, AUG_HEATSINKS) == 0 then return false end
-    -- the player can cut the loop from the panel; nil counts as connected so
-    -- existing saves keep behaving the same
+    -- nil counts as connected, so existing saves keep behaving the same
     if _state(shipManager).heatsinkConnected == false then return false end
     return heat >= STALL_TEMP
 end
@@ -665,13 +542,7 @@ local function updateHeatsink(shipManager, heat, dt)
     _state(shipManager).hsSaturation = sat
 end
 
--- ============================================================
--- EXPLOSION / EFFECTS
--- ============================================================
-
--- Where each reactor effect's top-left sits relative to a room centre: its frame
--- is square and centred except the plume, which is born at the bottom of its
--- frame so the steam emerges from the floor of the room rather than its middle.
+-- effect offsets from a room centre; the plume sits at the bottom of its frame
 mods.lilyinno.auxreactor.animAnchor = {
     lily_aux_reactor_explosion = { dx = -157.5, dy = -157.5 },
     lily_aux_reactor_vent      = { dx = -157.5, dy = -157.5 },
@@ -679,9 +550,7 @@ mods.lilyinno.auxreactor.animAnchor = {
     lily_aux_reactor_steam     = { dx = -48,    dy = -104 },
 }
 
---- Play a one-shot animation centred on a room of `shipManager`, tracked so the
---- render hook can advance and retire it.  Unknown names and rooms are silent
---- failures on purpose: an effect must never take the system update down.
+--- One-shot animation on a room; unknown names and rooms are ignored.
 function mods.lilyinno.auxreactor.spawnAnim(name, shipManager, roomId)
     if not shipManager or not roomId or roomId < 0 then return end
     local anchor = mods.lilyinno.auxreactor.animAnchor[name]
@@ -694,13 +563,11 @@ function mods.lilyinno.auxreactor.spawnAnim(name, shipManager, roomId)
     reactAnimations[#reactAnimations + 1] = { anim = anim, id = shipManager.iShipId }
 end
 
-local function triggerExplosion(shipManager, fission, heat, roomId, maxed)
+local function triggerExplosion(shipManager, fission, heat, roomId, maxed, isNuke)
     if not roomId or roomId < 0 then return end
     -- containment scrubs most of the ignition risk out of the blast
-    local fireMult = hasReactorAug(shipManager, AUG_CONTAINMENT) > 0 and 0.25 or 1
-    -- the core's own charge sets the yield; the aether rod fires it at full
-    -- charge regardless, which is the only reason the shot can be taken from a
-    -- nominal reactor at all
+    local fireMult = (not isNuke and hasReactorAug(shipManager, AUG_CONTAINMENT) > 0) and 0.25 or 1
+    -- the aether rod fires at full charge regardless of core state
     local intensity = 1.5 * (maxed and 2 or clamp(fission / MAX_FISSION + heat / MAX_HEAT_SOFT, 0.5, 2))
     local hullDmg = math.min(8, 1 + math.floor(intensity * 4))
     local sysDmg  = math.min(8, math.floor(intensity * 4))
@@ -754,10 +621,6 @@ local function triggerExplosion(shipManager, fission, heat, roomId, maxed)
     mods.lilyinno.auxreactor.cue("shockwave")
 end
 
--- ============================================================
--- CABLE HELPERS
--- ============================================================
-
 local function getCables(shipManager)
     local cables = _state(shipManager).cables
     if not cables then
@@ -766,10 +629,6 @@ local function getCables(shipManager)
     end
     return cables
 end
-
--- ============================================================
--- REACTOR SLOT COMPUTATION
--- ============================================================
 
 local function computeReactorSlot(shipManager, roomId)
     local shipGraph = Hyperspace.ShipGraph.GetShipInfo(shipManager.iShipId)
@@ -835,21 +694,13 @@ local function computeReactorSlot(shipManager, roomId)
     return bestSlot, true
 end
 
--- ============================================================
--- ============================================================
 -- SYSTEM BOX IDENTITY CHECK
--- ============================================================
--- ============================================================
 
 local function is_reactor_box(systemBox)
     if not systemBox or not systemBox.pSystem then return false end
     local sysName = Hyperspace.ShipSystem.SystemIdToName(systemBox.pSystem.iSystemType)
     return sysName == "lily_aux_reactor" and systemBox.bPlayerUI
 end
-
--- ============================================================
--- GET_LEVEL_DESCRIPTION
--- ============================================================
 
 local function get_level_description_reactor(systemId, level, tooltip)
     if systemId ~= SYS_REACTOR then return end
@@ -901,10 +752,6 @@ end
 
 script.on_internal_event(Defines.InternalEvents.GET_LEVEL_DESCRIPTION, get_level_description_reactor)
 
--- ============================================================
--- CONSTRUCT_SYSTEM_BOX
--- ============================================================
-
 local function make_button(systemBox, key, icon, variant, slot)
     local btn = Hyperspace.Button()
     btn:OnInit("systemUI/lily_aux_reactor2_btn_" .. icon .. "_" .. variant,
@@ -920,9 +767,7 @@ local function make_button(systemBox, key, icon, variant, slot)
     return btn
 end
 
--- The heatsink loop keys are engine buttons like the others: bActive carries
--- "this cannot be pressed right now", so the connect key greys out while the
--- loop is up and the disconnect key greys out while it is cut.
+-- heatsink keys are Buttons: bActive greys them when the press makes no sense
 local function make_hs_button(which, rect)
     local btn = Hyperspace.Button()
     btn:OnInit("systemUI/lily_aux_reactor2_hs_btn_" .. which,
@@ -955,12 +800,7 @@ end
 
 script.on_internal_event(Defines.InternalEvents.CONSTRUCT_SYSTEM_BOX, construct_reactor_box)
 
--- ============================================================
--- TOOLTIPS
--- ============================================================
-
--- canvas-space hover rects for the parts that are not Button objects; the
--- header one is the only rect that moves with the compact frame
+-- canvas hover rects for the non-Button parts; only the header moves with the compact frame
 local TIP_RECTS = {
     { x = 9,  y = 9,   w = 49, h = 12, key = "status", header = true },
     { x = 22, y = 46,  w = 23, h = 15, key = "fission" },
@@ -976,7 +816,7 @@ local function tip_text(key, state, zone, statusKey)
         return Hyperspace.Text:GetText("tooltip_lily_aux_reactor_" .. k)
     end
     if key == "status" then
-        return string.format(T("tip_status"), statusKey)
+        return string.format(T("tip_status"), statusKey:sub(1, 1):upper() .. statusKey:sub(2))
     elseif key == "heat" then
         return string.format(T("tip_heat"), math.floor(state.heat or 0), DANGER_LIMIT,
             zone.name)
@@ -997,16 +837,7 @@ local function tip_text(key, state, zone, statusKey)
     return nil
 end
 
--- ============================================================
--- RENDER
--- ============================================================
-
--- ============================================================
--- RENDER HELPERS
--- ============================================================
-
--- heat -> 0..1 sweep on the semicircular gauge. Five zones are marked; anything
--- above the danger limit stays pegged at full.
+-- heat -> 0..1 sweep on the semicircular gauge
 local function heatArcFraction(heat)
     local prevT = 0
     for i = 1, #ARC_ZONES do
@@ -1020,9 +851,7 @@ local function heatArcFraction(heat)
     return 1
 end
 
--- Stencil the swept part of the arc. Each entry of ARC_SEGS is one ring
--- column-run (x, y0, y1, t0, t1): t falls with y on the left arm and rises on
--- the right arm, so the lit part of a run is contiguous from one end.
+-- light the swept part of each arc run from one end
 local function stencil_arc(frac)
     local col = Graphics.GL_Color(1, 1, 1, 1)
     local f = clamp(frac, 0, 1)
@@ -1034,8 +863,7 @@ local function stencil_arc(frac)
             if f >= t0 then
                 from, to = y0, y1
             elseif f > t1 then
-                -- lighting from the bottom of the run up: round the boundary up
-                -- so the gauge never shows more heat than it has
+                -- round the boundary up so the gauge never shows more heat than it has
                 from = math.ceil(y0 + (f - t0) / (t1 - t0) * (y1 - y0))
                 to = y1
             end
@@ -1056,12 +884,9 @@ local function stencil_arc(frac)
     end
 end
 
--- Stability oscillograph in the CRT: a connected trace, 100% at the top of the
--- window and 0% at the bottom, so a healthy core draws a flat high line and any
--- wobble shows as a dip.
+-- CRT scope: 100% at the top of the window, 0% at the bottom
 local function osc_color(bad)
-    -- green -> yellow -> red, every stop around 60% HSL lightness so the trace
-    -- reads the same weight whatever the colour
+-- green -> yellow -> red, similar lightness so the trace keeps its weight
     local r, g, b
     if bad < 0.5 then
         local k = bad * 2
@@ -1079,8 +904,6 @@ local function osc_noise(i, seed)
     return (v - math.floor(v)) * 2 - 1
 end
 
--- Symbolic stability scope: the trace is smooth and green while the core is
--- steady, gets rough and red as it destabilises, and scrolls so it reads live.
 local function draw_oscillograph(shipManager, state, broken, hazard)
     local mid = U.CRT_Y + math.floor(U.CRT_H / 2)
     ---@diagnostic disable-next-line: param-type-mismatch
@@ -1124,10 +947,7 @@ local function draw_oscillograph(shipManager, state, broken, hazard)
     end
 end
 
--- A toggle ships as two Button objects in the same slot: "<key>_n" is the plain
--- face, "<key>_t" the one with the yellow side tabs.  Only the live one is
--- drawn, hovered or clickable, and the engine's Button picks off/on/select2 by
--- itself -- there is no palette handling here.
+-- a toggle is two Buttons in one slot ("<key>_n", "<key>_t"); only the live one is drawn and hit
 local function pick_btn(tbl, key, on)
     local plain, tabbed = tbl[key .. "_n"], tbl[key .. "_t"]
     local live = (on and tabbed) or plain
@@ -1174,8 +994,7 @@ local function render_reactor_box(systemBox)
     local hsConnected = state.heatsinkConnected ~= false
     local ability = get_installed_ability(shipManager)
 
-    -- no Extra Heatsinks: the panel loses its control row, and only the frame and
-    -- header label drop by COMPACT_SHIFT -- the gauges below do not move at all
+    -- no heatsinks: only the frame and header drop by COMPACT_SHIFT
     local shift = 0
     local P = PRIM
 
@@ -1188,17 +1007,14 @@ local function render_reactor_box(systemBox)
     -- 1. panel chrome, with the unlit heat ring already in it
     Graphics.CSurface.GL_RenderPrimitive(hasHsAug and P.base or baseCompactPrim)
 
-    -- 2. status ladder: OFFLINE STALL NOMINAL HEATING WARNING DANGER GOODBYE
-    -- the label follows the heat zone; fission and stability can push it up a
-    -- step.  idle = rod shut, so nothing is being produced at all.
+    -- status ladder follows the heat zone; fission and stability push it up a step
     local statusKey
     if broken or (reactorSys and reactorSys:CompletelyDestroyed()) then
         statusKey = "goodbye"                       -- gone
     elseif zone.id >= 6 then
         statusKey = "goodbye"                       -- meltdown zone: unrecoverable
     elseif controlRod <= 0 and fission < 10 * MIN_FISSION then
-        -- rods in and the core is dead: offline reads first, whatever the heat
-        -- (only goodbye outranks it)
+        -- rods in and core dead reads OFFLINE, whatever the heat
         statusKey = "offline"
     elseif zone.id >= 5 or stability <= STABILITY_DANGER_THRESH
         or fission > 10 * FISSION_DANGER then
@@ -1220,8 +1036,7 @@ local function render_reactor_box(systemBox)
     -- 3. heat arc, swept to the current heat
     local arcZone = string.lower(zone.name)
     if arcZone == "off" or not P.arc[arcZone] then arcZone = "stall" end
-    -- the gauge keeps reading after the reactor dies: the core still holds
-    -- heat, and a dead panel with no needle at all is unreadable
+    -- the gauge keeps reading after the core dies: it still holds heat
     local arcFrac = heatArcFraction(heat)
     if arcFrac > 0 then
         ---@diagnostic disable-next-line: param-type-mismatch
@@ -1256,9 +1071,7 @@ local function render_reactor_box(systemBox)
 
     -- 5. power bar: dim ghost = potential, bright = routed power
     Graphics.CSurface.GL_RenderPrimitive(P.powerOff)
-    -- The bar is scaled to this plant's own ceiling, not to a fixed 24: at the
-    -- top upgrade level nominal output alone is 32, and a fixed scale clipped
-    -- the bar while the tooltip still read "/32" -- the glitch she saw.
+    -- bar scale follows the plant's ceiling, not a fixed 24
     local powerSegments = math.max(24, (state.nominalOutput or 0) * 1.5)
     local potentialOutput = state.potentialOutput or 0
     local actualOutput = state.output or 0
@@ -1335,8 +1148,7 @@ local function render_reactor_box(systemBox)
     end
     draw_oscillograph(shipManager, state, broken, hazard)
 
-    -- 9. fission dial: the screen goes orange once heat or fission is past the
-    -- safe limit (same rule the previous UI used), then the needle on top
+    -- the screen goes orange once heat or fission is past the safe limit
     local fissionDanger = fission >= FISSION_DANGER
         or (heat >= WARNING_LIMIT and fission > 10 * MIN_FISSION)
     if fissionDanger then
@@ -1353,8 +1165,7 @@ local function render_reactor_box(systemBox)
     Graphics.CSurface.GL_DrawRect(-1, 0, 2, 9, Graphics.GL_Color(0, 0, 0, 1))
     Graphics.CSurface.GL_PopMatrix()
 
-    -- 10. buttons: the engine draws off/on/select2 from bActive/bHover, so each
-    -- one is just told whether it is usable and then rendered
+    -- the engine draws off/on/select2 from bActive/bHover
     local scram = state.scram or false
     local b
 
@@ -1379,8 +1190,7 @@ local function render_reactor_box(systemBox)
     end
 
     local cables = getCables(shipManager)
-    -- the cables are frozen for the duration of a surge: unplugging the feed
-    -- mid-discharge would dodge its ion penalty
+    -- cables are frozen during a surge: pulling one would dodge the discharge
     local surging = state.abilityActive == "surge"
     for i = 1, 4 do
         b = pick_btn(tbl, "cableBtn" .. i, cables[i])
@@ -1394,9 +1204,7 @@ local function render_reactor_box(systemBox)
         end
     end
 
-    -- The key greys for the same reason the press would fail, and the tooltip
-    -- says which one: "Ready" on a key that cannot be pressed is a lie the
-    -- player has no way to argue with.
+    -- grey for the same reason the press would fail, and say which
     local WHY_SLUG = {
         ["locked"] = "locked", ["cooldown"] = "cooldown",
         ["water low"] = "water", ["too cold"] = "cold",
@@ -1421,8 +1229,7 @@ local function render_reactor_box(systemBox)
         local ab = tbl["abilityBtn_" .. icon .. "_n"]
         if ab then
             if icon == ability then
-                -- greyed while the ability is on cooldown, none is fitted, or
-                -- the gate itself would refuse the press
+                -- grey while cooling, unfit, or refused by the gate
                 local cd = (state.abilityCooldowns or {})[icon] or 0
                 local gateOK, gateWhy = true, nil
                 if canActivate and not scram and cd <= 0 and icon ~= "locked" then
@@ -1431,8 +1238,7 @@ local function render_reactor_box(systemBox)
                 if icon == "locked" then gateOK, gateWhy = false, "locked" end
                 ab.bActive = canActivate and not scram and cd <= 0 and gateOK
                 ab:OnRender()
-                -- meter under the key, the way cloaking draws its own: amber fills
-                -- back up through a cooldown, cyan drains through a duration
+                -- meter under the key: amber fills back through a cooldown, cyan drains through a duration
                 local ratio, col = nil, nil
                 if state.abilityActive == icon then
                     col = Graphics.GL_Color(0.42, 0.92, 1.0, 0.95)
@@ -1445,9 +1251,8 @@ local function render_reactor_box(systemBox)
                     col = Graphics.GL_Color(0.95, 0.72, 0.28, 0.95)
                     ratio = clamp(1 - cd / math.max(AB_COOLDOWN[icon] or 1, 1), 0, 1)
                 end
-                if ratio then
-                    -- panel rects are drawn in screen space (U.REACTOR_* offsets),
-                    -- unlike the buttons, which carry their own origin
+                if ratio and col then
+                    -- panel rects are screen space (U.REACTOR_* offsets); buttons carry their own origin
                     local mx = U.REACTOR_X + U.BTN_SPRITE_X + 1
                     local my = U.REACTOR_Y + U.BTN_Y[#U.BTN_Y] + U.BTN_H_TALL + 1
                     Graphics.CSurface.GL_DrawRect(mx, my, U.BTN_W, 3,
@@ -1482,13 +1287,9 @@ local function render_reactor_box(systemBox)
                     local desc = Hyperspace.Text:GetText(descKey)
                     if not desc or desc == descKey then desc = "" end
                     if icon == "surge" and desc ~= "" then
-                        desc = string.format(desc, SURGE_DURATION)
+                        desc = string.format(desc, math.floor(SURGE_DURATION))
                     end
-                    -- Blocks, not a sentence: the name and its description,
-                    -- then the cooldown -- the dial's number while the key is
-                    -- idle, the live timer while it runs or cools -- and, only
-                    -- when there is one, the reason it will not fire, set off
-                    -- by a blank line so it reads as a separate message.
+                    -- name, description, cooldown state, then the reason it will not fire
                     local function key(name, fallback)
                         local s = Hyperspace.Text:GetText(name)
                         if not s or s == "" or s == name then return fallback end
@@ -1507,13 +1308,16 @@ local function render_reactor_box(systemBox)
                     local active = state.abilityActive == icon
                     local lines = { title, "" }
                     if desc ~= "" then lines[#lines + 1] = desc end
-                    if (active or cd > 0) and status and status ~= "" then
-                        lines[#lines + 1] = status
-                    else
-                        lines[#lines + 1] = costLine
-                        if not gateOK and status and status ~= "" then
-                            lines[#lines + 1] = ""
+                    -- a fitted ability reports its timer; an empty key says nothing else
+                    if icon ~= "locked" then
+                        if (active or cd > 0) and status and status ~= "" then
                             lines[#lines + 1] = status
+                        else
+                            lines[#lines + 1] = costLine
+                            if not gateOK and status and status ~= "" then
+                                lines[#lines + 1] = ""
+                                lines[#lines + 1] = status
+                            end
                         end
                     end
                     local fmt = key("tooltip_lily_aux_reactor_btn_ability", "%s")
@@ -1528,11 +1332,11 @@ local function render_reactor_box(systemBox)
 
     -- 11. hover tooltips for the gauges (a hovered button already set `tip`)
     if not tip and state._hsHover then
-        local hsKey = "tip_hs_off"
+        local hsKey = "tip_hs_on"
         if not hasHsAug then
             hsKey = "tip_hs_aug"
         elseif state._hsHover == "connect" then
-            hsKey = "tip_hs_on"
+            hsKey = "tip_hs_off"
         end
         tip = Hyperspace.Text:GetText("tooltip_lily_aux_reactor_" .. hsKey)
     end
@@ -1588,8 +1392,7 @@ local function render_reactor_box(systemBox)
             ---@diagnostic disable-next-line: param-type-mismatch
             Graphics.CSurface.GL_SetStencilMode(Graphics.STENCIL_IGNORE, 1, 1)
         end
-        -- loop state: two fat bars down the sides of the capsule only, so the
-        -- colour reads without boxing the whole thing in
+        -- two bars down the sides of the capsule
         local frame = hsConnected and Graphics.GL_Color(0.30, 0.95, 0.45, 0.85)
             or Graphics.GL_Color(0.95, 0.30, 0.22, 0.85)
         ---@diagnostic disable-next-line: param-type-mismatch
@@ -1605,10 +1408,6 @@ end
 script.on_render_event(Defines.RenderEvents.SYSTEM_BOX,
     function(systemBox, ignoreStatus) return Defines.Chain.CONTINUE end,
     render_reactor_box)
-
--- ============================================================
--- CONNECTED-SYSTEM INDICATORS
--- ============================================================
 
 script.on_render_event(Defines.RenderEvents.SYSTEM_BOX,
     function(systemBox, ignoreStatus) return Defines.Chain.CONTINUE end,
@@ -1626,10 +1425,10 @@ script.on_render_event(Defines.RenderEvents.SYSTEM_BOX,
                 return
             end
             local cables = getCables(shipManager)
-            local sysId = systemBox.pSystem:GetRoomId()--:GetId()
+            local roomId = systemBox.pSystem:GetRoomId()
             local cableNum = 0
             for i = 1, 4 do
-                if cables[i] == sysId then
+                if cables[i] == roomId then
                     cableNum = i
                     break
                 end
@@ -1641,10 +1440,6 @@ script.on_render_event(Defines.RenderEvents.SYSTEM_BOX,
         end
         mods.lilyinno.profiler.exit("react_render_indicators")
     end)
-
--- ============================================================
--- MOUSE MOVE
--- ============================================================
 
 local function reactor_mouse_move(systemBox, x, y)
     if not is_reactor_box(systemBox) then return Defines.Chain.CONTINUE end
@@ -1677,8 +1472,7 @@ local function reactor_mouse_move(systemBox, x, y)
         end
     end
 
-    -- heatsink keys are Button objects: MouseMove is what gives them a hover
-    -- state, and bActive is what greys them when the press makes no sense
+    -- MouseMove gives them hover; bActive greys them
     local hsConn, hsDisc = tbl.hsBtnConnect, tbl.hsBtnDisconnect
     state._hsHover = nil
     if hsConn and hsDisc then
@@ -1710,10 +1504,6 @@ end
 
 script.on_internal_event(Defines.InternalEvents.SYSTEM_BOX_MOUSE_MOVE, reactor_mouse_move)
 
--- ============================================================
--- MOUSE CLICK
--- ============================================================
-
 local function reactor_click(systemBox, shift)
     if not is_reactor_box(systemBox) then return Defines.Chain.CONTINUE end
     local shipManager = Hyperspace.ships.player
@@ -1741,8 +1531,7 @@ local function reactor_click(systemBox, shift)
     end
 
     if state._hsHover then
-        -- cut or restore the heatsink loop; the cooling itself still needs the
-        -- Extra Heatsinks augment and heat at or above nominal
+        -- the cooling itself still needs the augment and heat at or above nominal
         local hsKey = (state._hsHover == "connect") and "hsBtnConnect" or "hsBtnDisconnect"
         local hb = tbl[hsKey]
         if hb and hb.bHover and hb.bActive then
@@ -1787,10 +1576,6 @@ script.on_internal_event(Defines.InternalEvents.ON_MOUSE_L_BUTTON_UP, function(x
     _state(shipManager).rodDragging = nil
 end)
 
--- ============================================================
--- CABLE CONNECTION: right-click cancels + disconnects
--- ============================================================
-
 script.on_internal_event(Defines.InternalEvents.ON_MOUSE_R_BUTTON_DOWN, function(x, y)
     local shipManager = Hyperspace.ships.player
     if not shipManager then return end
@@ -1804,10 +1589,6 @@ script.on_internal_event(Defines.InternalEvents.ON_MOUSE_R_BUTTON_DOWN, function
     end
     state.cableSelectMode = nil
 end)
-
--- ============================================================
--- CABLE CONNECTION: mouse cursor swap
--- ============================================================
 
 script.on_internal_event(Defines.InternalEvents.ON_TICK, function()
     oscPhase = oscPhase + time_increment() * 6.0
@@ -1826,10 +1607,6 @@ script.on_internal_event(Defines.InternalEvents.ON_TICK, function()
         playerCursorRestoreInvalid = nil
     end
 end)
-
--- ============================================================
--- CABLE CONNECTION: crosshair render on valid system rooms
--- ============================================================
 
 script.on_render_event(Defines.RenderEvents.MOUSE_CONTROL, function()
     local commandGui = Hyperspace.App.gui
@@ -1860,10 +1637,6 @@ script.on_render_event(Defines.RenderEvents.MOUSE_CONTROL, function()
     end
     Hyperspace.Mouse.valid = false
 end, function() end)
-
--- ============================================================
--- CABLE CONNECTION: left-click connects to system in room
--- ============================================================
 
 script.on_internal_event(Defines.InternalEvents.ON_MOUSE_L_BUTTON_DOWN, function(x, y)
     local commandGui = Hyperspace.App.gui
@@ -1908,10 +1681,6 @@ script.on_internal_event(Defines.InternalEvents.ON_MOUSE_L_BUTTON_DOWN, function
     return Defines.Chain.CONTINUE
 end)
 
--- ============================================================
--- POWER DISTRIBUTION
--- ============================================================
-
 script.on_internal_event(Defines.InternalEvents.SET_BONUS_POWER, function(system, amount)
     local shipManager = Hyperspace.ships(system._shipObj.iShipId)
     if not shipManager then return Defines.Chain.CONTINUE, amount end
@@ -1953,9 +1722,7 @@ script.on_internal_event(Defines.InternalEvents.SET_BONUS_POWER, function(system
     -- surge: on top of the cable's share, still bounded by what the system can take
     if state.abilityActive == "surge" and (state.surgeCount or 0) > 0 then
         delivered = delivered + math.max(0, math.min(SURGE_POWER, capacity - delivered))
-        -- what this system is actually getting this tick: the stat boosts are
-        -- scaled by it, so overdriving a shield gets more than overdriving a
-        -- system that only had room for one point
+        -- power this system actually got this tick: the stat boosts scale with it
         state.surgeFeed = state.surgeFeed or {}
         state.surgeFeed[system:GetId()] = delivered
     end
@@ -1965,10 +1732,6 @@ script.on_internal_event(Defines.InternalEvents.SET_BONUS_POWER, function(system
 
     return Defines.Chain.CONTINUE, amount + delivered
 end)
-
--- ============================================================
--- RADIATION
--- ============================================================
 
 ---@diagnostic disable-next-line: undefined-field
 script.on_internal_event(Defines.InternalEvents.CALCULATE_STAT_PRE, function(crew, stat, def, amount, value)
@@ -1986,10 +1749,6 @@ script.on_internal_event(Defines.InternalEvents.CALCULATE_STAT_PRE, function(cre
     if crew:IsDrone() then return Defines.Chain.CONTINUE, amount - math.floor(rad / 10), value end
     return Defines.Chain.CONTINUE, amount - math.floor(rad), value
 end)
-
--- ============================================================
--- REINFORCED CASING (SYSTEM_ADD_DAMAGE)
--- ============================================================
 
 script.on_internal_event(Defines.InternalEvents.SYSTEM_ADD_DAMAGE, function(sys, projectile, amount)
     if not sys then return Defines.Chain.CONTINUE, amount end
@@ -2019,10 +1778,6 @@ script.on_internal_event(Defines.InternalEvents.SYSTEM_ADD_DAMAGE, function(sys,
     return Defines.Chain.CONTINUE, amount
 end)
 
--- ============================================================
--- SHIP DAMAGE (mild reactor disturbance)
--- ============================================================
-
 script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA, function(ship, projectile, location, damage, forceHit, shipFriendlyFire)
     if shipFriendlyFire then return Defines.Chain.CONTINUE, forceHit, shipFriendlyFire end
     local shipManager = Hyperspace.ships(ship.iShipId)
@@ -2041,14 +1796,10 @@ script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA, function(ship, proj
     return Defines.Chain.CONTINUE, forceHit, shipFriendlyFire
 end)
 
--- ============================================================
--- SHIP_LOOP — Main simulation
--- ============================================================
-
 local function reactor_ship_loop(shipManager)
     ---@cast shipManager Hyperspace.ShipManager
     if not mods.lilyinno.hasSystem(shipManager, SYS_REACTOR) then
-        if shipManager.iShipId == 0 then
+        if shipManager == Hyperspace.ships.player then
             Hyperspace.playerVariables.lily_aux_reactor = 0
         end
         reactorRoom[shipManager.iShipId] = -1
@@ -2057,8 +1808,6 @@ local function reactor_ship_loop(shipManager)
 
     mods.lilyinno.profiler.enter("react_ship_loop")
 
-    -- an ejected core's blast is queued by the missile hit and fired here, once,
-    -- outside the damage event (and before the broken branch can return)
 
     if not mods.lilyinno.checkVarsOK() then
         loadComplete[shipManager.iShipId] = false
@@ -2088,18 +1837,17 @@ local function reactor_ship_loop(shipManager)
         end
     end
 
-    local pwr = reactor:GetEffectivePower()--reactor.powerState.first
+    local pwr = reactor:GetEffectivePower()
     local maxPwr = reactor.powerState.second
     local health = reactor.healthState.first
     local maxHealth = reactor.healthState.second
     local level = reactor.healthState.second
 
-    local suffix = shipManager.iShipId == 0 and "0" or "1"
+    local suffix = tostring(shipManager.iShipId)
 
-    -- ===== LOAD STATE =====
     if mods.lilyinno.checkVarsOK() and not loadComplete[shipManager.iShipId] then
         local v = Hyperspace.playerVariables["mods_lilyinno_auxreactor_broken_" .. suffix]
-        if v and v > 0 then state.broken = true end
+        if v == 2 then state.broken = true end
         local hv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_heat_" .. suffix]
         if hv and hv > 0 then state.heat = hv - 1 end
         local wv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_water_" .. suffix]
@@ -2120,17 +1868,13 @@ local function reactor_ship_loop(shipManager)
             if state.stability <= 0 then state.destabilized = true end
         end
         local hcv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_hsconn_" .. suffix]
-        if hcv then state.heatsinkConnected = (hcv == 2) end
-        -- the key has no stored field any more: get_installed_ability() reads the
-        -- player variable the storage menu writes
+        if hcv and hcv > 0 then state.heatsinkConnected = (hcv == 2) end
+        -- no stored field: get_installed_ability() reads the player variable
         local cables = getCables(shipManager)
         for i = 1, 4 do
             local cv = Hyperspace.playerVariables["mods_lilyinno_auxreactor_cable" .. i .. "_" .. suffix]
             if cv and cv > 1 then
                 cables[i] = cv - 2
-                -- if not shipManager:GetSystem(cv - 2) then
-                --     cables[i] = nil
-                -- end
             end
         end
         loadComplete[shipManager.iShipId] = true
@@ -2142,16 +1886,11 @@ local function reactor_ship_loop(shipManager)
     local fission = state.fission or 0
     local heat = state.heat or 0
 
-    if shipManager.iShipId == 0 then
+    if shipManager == Hyperspace.ships.player then
         Hyperspace.playerVariables.lily_aux_reactor = level
     end
 
-    -- ===== BROKEN STATE =====
-    -- Decay window for a dead core: criticality is clamped into this band, so
-    -- these two numbers ARE the "how fast does a dead core go inert" dial.
-    -- k=0.95 -> e-fold 19.5 s (~90 s to 1% fission); k=0.99 -> 100 s.
-    -- (defined here, not at the top: the file is already at the 200-local limit
-    -- for the main chunk and will not compile with another top-level local)
+    -- dead core: the criticality clamp IS the decay dial (k=0.95 -> ~90 s to 1% fission)
     local BROKEN_K_MIN, BROKEN_K_MAX = 0.50, 0.95
     if isBroken then
         local rodTarget = state.rodTarget or 0
@@ -2162,22 +1901,15 @@ local function reactor_ship_loop(shipManager)
         state.controlRod = clamp(current + drift, 0, 100)
         state.rodSpeed = drift / math.max(dt, 0.001)
 
-
-        -- ===== VOID / HEAT BONUSES =====
         local voidBonus, heatBonus = crit_terms(state, hasReactorAug(shipManager, AUG_AETHER) > 0)
-        -- ===== CRITICALITY =====
         local criticality = K_BASE + K_ROD * (((state.controlRod or 0) + 0.25 * (100 - (state.controlRod or 100))) / 100) * (1 + voidBonus + heatBonus) +
         (state.rodSpeed or 0) * -ROD_SPEED_COEFF
         criticality = clamp(criticality, BROKEN_K_MIN, BROKEN_K_MAX)
 
-        -- ===== FISSION =====
         fission = fission * criticality ^ (FISSION_RATE * dt)
         fission = clamp(fission, MIN_FISSION, MAX_FISSION_REAL)
 
-        -- DECAY HEAT: a dead core keeps making heat from what is left in it, and
-        -- only the (degraded, BROKEN_COOLING_RATE) loop takes energy back out.
-        -- += decayHeat, -= cooling.  While decay heat is above the cooling curve
-        -- the core climbs; once the chain decays under it, it cools on its own.
+        -- decay heat: what is left in the core minus the degraded loop
         local decayHeat = fission * HEAT_PER_FISSION
         local brokenCooling = BROKEN_COOLING_RATE
             * (PASSIVE_COOLING_RATE * (heat > NOMINAL_LIMIT and (pwr + 1) or 1))
@@ -2195,8 +1927,7 @@ local function reactor_ship_loop(shipManager)
         end
 
         if health >= maxHealth then
-            -- a rebuilt core starts from cold: clear the loop locals too, or the
-            -- physics below writes the old heat/fission straight back
+            -- rebuilt core starts cold: reset the loop locals too
             state.broken = false
             state.nuked = nil
             water, heat, fission = 0, 0, 0
@@ -2215,8 +1946,7 @@ local function reactor_ship_loop(shipManager)
                 local activity = (fission / FISSION_DANGER) ^ 0.5 * (1 - (health / maxHealth))
                 currentRadiationAmount[shipManager.iShipId] = activity * RADIATION_CREW_DMG
             end
-            -- coolant inventory survives the scram: no pump while broken, so the
-            -- only way it goes is boiloff (which dumps heat the whole time)
+            -- coolant survives the scram; it only goes by boiloff
             state.water = water
             state.fission = fission
             state.heat = heat
@@ -2225,24 +1955,25 @@ local function reactor_ship_loop(shipManager)
             state.output = 0
             state.potentialOutput = 0
             state.idealAllocation = { 0, 0, 0, 0 }
+            -- nothing runs on a dead core
+            state.abilityActive = nil
+            state.abilityTimer = nil
+            state.surgeCount = nil
+            state.surgeFeed = nil
             if mods.lilyinno.checkVarsOK() and loadComplete[shipManager.iShipId] then
                 mods.lilyinno.auxreactor.saveState(shipManager, suffix)
             end
+            mods.lilyinno.auxreactor.updateFx(shipManager, state, dt, heat, fission)
             mods.lilyinno.profiler.exit("react_ship_loop")
             return
         end
     end
 
-    -- ===== ABILITIES: cooldowns and the continuous ones =====
-    -- (called through the module table: this loop sits above the ability block)
-    -- The continuous abilities return this tick's heat and water: `heat`/`water`
-    -- were captured from state at the top of the tick and are written back at the
-    -- bottom, so an ability that edits state.heat directly would be overwritten a
-    -- few lines later by the untouched local.  Water dump is exactly that case.
+    -- through the module table: this loop sits above the ability block
+    -- abilities return heat/water, which the loop writes back from its own locals
     heat, water = mods.lilyinno.auxreactor.updateAbilities(shipManager, state, dt, heat, water)
     -- sound bed, alarms and the effects that repeat while an ability is held
     mods.lilyinno.auxreactor.updateFx(shipManager, state, dt, heat, fission)
-    -- ===== CORE STABILITY: degradation, recovery & events =====
     local stability = state.stability or STABILITY_MAX
     local rodSpeedAbs = math.abs(state.rodSpeed or 0)
     local aetherStabMult = (hasReactorAug(shipManager, AUG_AETHER) > 0) and 0.5 or 1
@@ -2255,8 +1986,7 @@ local function reactor_ship_loop(shipManager)
     if rodSpeedAbs > STABILITY_ROD_SHOCK_THRESH then
         stability = stability - STABILITY_ROD_SHOCK_DRAIN * aetherStabMult * (rodSpeedAbs - STABILITY_ROD_SHOCK_THRESH) * dt
     end
-    -- A healthy green core holds its stability: no drift either way.  Only
-    -- colder-than-green runs heal, and a shut-down reactor heals fastest.
+    -- only runs colder than green heal; rod fully in heals fastest
     if heat < HEATING_LIMIT and rodSpeedAbs < STABILITY_ROD_SHOCK_THRESH then
         local rate = STABILITY_RECOVER_RATE
         if (state.controlRod or 0) <= 0 then rate = STABILITY_RECOVER_OFFLINE end
@@ -2267,9 +1997,7 @@ local function reactor_ship_loop(shipManager)
     -- 0 = rock steady, 1 = the core is shaking itself apart right now
     local instab = 1 - stability / STABILITY_MAX
 
-    -- Oscillograph history for the CRT: one sample per U.OSCR_SAMPLE seconds,
-    -- newest at index 1.  Kept Lua-side (not in the ship userdata) because the
-    -- render hook reads it and it never needs to survive a save.
+    -- CRT history, Lua-side only: the render hook reads it and it never needs saving
     local hist = stabHist[shipManager.iShipId]
     if not hist then
         hist = {}
@@ -2308,7 +2036,6 @@ local function reactor_ship_loop(shipManager)
         end
     end
 
-    -- ===== WATER =====
     local waterBeforePump = water
 
     if not state.pumpStalled then
@@ -2342,7 +2069,6 @@ local function reactor_ship_loop(shipManager)
         end
     end
 
-    -- ===== ROD MOVEMENT: SCRAM drives, otherwise the PID tracks rodTarget =====
     local autoMode = state.autoMode or false
     local rodTarget = state.rodTarget or 0
     if state.scram then
@@ -2380,17 +2106,15 @@ local function reactor_ship_loop(shipManager)
         end
     end
 
-    -- ===== VOID / HEAT BONUSES =====
     local aether = hasReactorAug(shipManager, AUG_AETHER) > 0
     local voidBonus, heatBonus = crit_terms(state, aether)
 
-    -- ===== AUTO MODE: heat -> desired fission -> desired crit -> desired rod =====
     if autoMode and not isBroken and not state.scram then
         local hError = HEAT_AUTO_SETPOINT - heat
         --local desiredFission = clamp(fission + hError * 1, 10 * MIN_FISSION, FISSION_DANGER)
         local desiredFission = clamp((1 / HEAT_PER_FISSION) * (getTotalCooling(shipManager, clamp(heat, NOMINAL_TEMP, NOMINAL_LIMIT)) + math.min(2 * pwr, maxHealth * POWER_PER_LEVEL) * HEAT_PER_POWER_UNIT + hError * FISSION_GAINS_AUTO.kp), 10 * MIN_FISSION, 0.5 * FISSION_DANGER)
         --local targetCrit = (desiredFission / math.max(fission, MIN_FISSION)) ^ (1 / math.max(FISSION_RATE * dt, 0.001))
-        local fissionFactor = math.log(desiredFission / fission, 10)
+        local fissionFactor = math.log(desiredFission / math.max(fission, MIN_FISSION), 10)
         local prevFissionFactor = state.prevFissionFactor and state.prevFissionFactor or fissionFactor
 
         local jitterMult = 1
@@ -2407,15 +2131,13 @@ local function reactor_ship_loop(shipManager)
         local bonus = math.max(1 + voidBonus + heatBonus, 0.01)
         local targetRodNorm = (targetCrit - K_BASE) / (K_ROD * bonus)
         state.rodTarget = clamp(targetRodNorm * 100, 10, 90)
-        -- a rattled core makes the auto loop hunt: the commanded rod starts
-        -- wandering, which then shows up as rod-shock drain and heat swings
+        -- a rattled core makes the auto loop hunt
         if instab > 0.05 then
             state.rodTarget = clamp(state.rodTarget
                 + (math.random() * 2 - 1) * instab * STABILITY_AUTO_JITTER, 0, 100)
         end
     end
 
-    -- ===== CRITICALITY =====
     local _, _, rodTerm, speedTerm = crit_terms(state, aether)
     local criticality = K_BASE + rodTerm + speedTerm
     local fluctuAmount = FLUCTUATION_AMOUNT
@@ -2427,12 +2149,10 @@ local function reactor_ship_loop(shipManager)
     criticality = criticality + state.noise
     criticality = math.max(criticality, 0.0001)
 
-    -- ===== FISSION =====
     fission = fission *  criticality ^ (FISSION_RATE * dt)
     fission = clamp(fission, MIN_FISSION, MAX_FISSION_REAL)
 
-    -- ===== HEAT =====
-    -- Slow organic heat fluctuation (per-run random drifting sines)
+    -- slow organic heat fluctuation (per-run drifting sines)
     if not state.heatNoiseWaves then
         local waves = {}
         for i = 1, HEAT_FLUCT_WAVES_N do
@@ -2462,15 +2182,6 @@ local function reactor_ship_loop(shipManager)
     local heatFromFission = fission * HEAT_PER_FISSION * dt
     heatFromFission = heatFromFission * (1 + heatNoise * (1 + 2 * instab))
 
-    local heatFissionMult = 1.0
-    -- if heat > 60 then
-    --     if heat < 65 then
-    --         heatFissionMult = 1.0 + 0.10 * (heat - 60) / 5
-    --     else
-    --         heatFissionMult = 1.10 + math.min(0.10, 0.10 * (heat - 65) / 15)
-    --     end
-    -- end
-    heatFromFission = heatFromFission * heatFissionMult
     local cooling = getTotalCooling(shipManager, heat) * dt
     updateHeatsink(shipManager, heat, dt)
 
@@ -2478,19 +2189,16 @@ local function reactor_ship_loop(shipManager)
     local cableCount = 0
     for i = 1, 4 do if cables[i] then cableCount = cableCount + 1 end end
 
-    local hasCoolRunning = hasReactorAug(shipManager, AUG_COOLRUNNING) > 0
-    local zoneMult = getPowerZoneMultiplier(heat, hasCoolRunning)
+    local zoneMult = getPowerZoneMultiplier(heat)
     local potentialOutput = maxPwr * POWER_PER_LEVEL * zoneMult
 
     -- Water cap: 1 water segment = 2 power segments (24 water × 2 = 48 max power)
     potentialOutput = math.min(potentialOutput, water * 0.48)
 
-    -- stability costs output continuously: a steady core runs at full rating, a
-    -- shaking one bleeds up to STABILITY_OUTPUT_LOSS of it
+    -- stability costs output: a shaking core loses up to STABILITY_OUTPUT_LOSS
     potentialOutput = potentialOutput
         * (1 - STABILITY_OUTPUT_LOSS * (1 - clamp(stability / STABILITY_MAX, 0, 1)))
 
-    -- ===== POWER DISTRIBUTION: split potential output evenly across connected cables =====
     local idealAllocation = { 0, 0, 0, 0 }
     local actualOutput = 0
     if cableCount > 0 then
@@ -2521,11 +2229,7 @@ local function reactor_ship_loop(shipManager)
     end
     water = clamp(water - actualOutput * WATER_PER_POWER_UNIT * dt, 0, MAX_WATER)
 
-    -- What the pump is actually moving, as a share of its full-power rate.
-    -- Power drives it; a full tank caps it at the plant's own consumption rate,
-    -- because surplus water past the brim has nowhere to go.  This is the figure
-    -- the pump layer's pitch reads (sound scales with throughput, not with the
-    -- dial).
+    -- pump throughput as a share of its full rate: the pump layer's pitch reads this
     local pumpCap = math.max(maxPwr, 1) * WATER_PUMP_RATE
     local pumpNow = state.pumpStalled and 0 or pwr * WATER_PUMP_RATE
     if water >= MAX_WATER - 0.5 then
@@ -2538,18 +2242,14 @@ local function reactor_ship_loop(shipManager)
     state.water = water
     state.fission = fission
     state.heat = heat
-    -- Core temperature ramp, K/s: the aether rod's damping term reads this.  It
-    -- has to be written HERE, with the heat, because at the top of a tick
-    -- state.heat and state.prevHeat hold the same value - sampling there gives 0
-    -- forever and the damper does nothing at all.  Written at the end it is the
-    -- ramp over the last tick, i.e. one dt (~0.06 s) of lag.
+    -- core temperature ramp, K/s: the aether damper reads it. Written with the heat,
+    -- because at the top of a tick heat and prevHeat are equal and the sample is 0
     state.heatRate = state.prevHeat and (heat - state.prevHeat) / math.max(dt, 0.001) or 0
     state.prevHeat = heat
     state.output = math.floor(actualOutput)
     state.potentialOutput = math.floor(potentialOutput)
     state.idealAllocation = idealAllocation
 
-    -- ===== DAMAGE EFFECTS =====
     if health < maxHealth then
         local activity = ((fission / FISSION_DANGER) ^ 0.5) * (1 - (health / maxHealth))
         if activity > 0.05 then
@@ -2576,9 +2276,7 @@ local function reactor_ship_loop(shipManager)
         reactor:PartialDamage(50 * intensity * dt * OVERHEAT_DEGRADE_RATE)
     end
 
-    -- ===== MELTDOWN CHECK =====
-    -- the nuke destroys the core by hand; that is not a meltdown and must not
-    -- detonate what is left of it on the player's own ship
+    -- the nuke is not a meltdown: do not detonate what is left
     if health <= 0 and not state.nuked then
         state.broken = true
         state.controlRod = 0
@@ -2586,11 +2284,10 @@ local function reactor_ship_loop(shipManager)
         state.stability = STABILITY_MAX
         state.destabilized = nil
         if heat > EXPLOSION_THRESHOLD then
-            triggerExplosion(shipManager, fission, heat, reactor.roomId)
+            triggerExplosion(shipManager, fission, heat, reactor.roomId, false)
         end
     end
 
-    -- ===== SAVE STATE =====
     if mods.lilyinno.checkVarsOK() and loadComplete[shipManager.iShipId] then
         mods.lilyinno.auxreactor.saveState(shipManager, suffix)
     end
@@ -2599,10 +2296,6 @@ local function reactor_ship_loop(shipManager)
 end
 
 script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, reactor_ship_loop)
-
--- ============================================================
--- EXPLOSION ANIMATION RENDER
--- ============================================================
 
 script.on_render_event(Defines.RenderEvents.SHIP, function() end, function(ship)
     local commandGui = Hyperspace.App.gui
@@ -2616,8 +2309,7 @@ script.on_render_event(Defines.RenderEvents.SHIP, function() end, function(ship)
                 anim:Update()
             end
             if anim:Done() then
-                -- collect, then remove: table.remove inside pairs skips the next
-                -- entry, and one finished burst would strand its neighbour
+                -- collect then remove: table.remove inside pairs skips the next entry
                 finished = finished or {}
                 finished[#finished + 1] = key
             end
@@ -2630,10 +2322,6 @@ script.on_render_event(Defines.RenderEvents.SHIP, function() end, function(ship)
         end
     end
 end)
-
--- ============================================================
--- ROOM GRAPHICS RENDER (below crew)
--- ============================================================
 
 script.on_render_event(Defines.RenderEvents.SHIP_BREACHES, function() end, function(ship)
     local shipManager = Hyperspace.ships(ship.iShipId)
@@ -2692,37 +2380,19 @@ script.on_render_event(Defines.RenderEvents.SHIP_BREACHES, function() end, funct
     end
 end)
 
--- ============================================================
--- CONSTRUCT_SHIP_SYSTEM
--- ============================================================
-
 script.on_internal_event(Defines.InternalEvents.CONSTRUCT_SHIP_SYSTEM, function(system)
     if system and system:GetId() == SYS_REACTOR then
         system.bBoostable = false
     end
 end)
 
--- ============================================================
--- JUMP_ARRIVE
--- ============================================================
-
-script.on_internal_event(Defines.InternalEvents.JUMP_ARRIVE, function(shipManager)
-    if shipManager and shipManager.iShipId == 0 then
-
-    end
-end)
-
--- ============================================================
--- PUBLIC API
--- ============================================================
-
 --- Save reactor state to playerVariables for persistence across save/load
 --- @param shipManager Hyperspace.ShipManager
---- @param suffix string "0" or "1"
+--- @param suffix string ship id
 function mods.lilyinno.auxreactor.saveState(shipManager, suffix)
     if not mods.lilyinno.checkVarsOK() then return end
     local state = _state(shipManager)
-    Hyperspace.playerVariables["mods_lilyinno_auxreactor_broken_" .. suffix] = (state.broken and 1 or 2)
+    Hyperspace.playerVariables["mods_lilyinno_auxreactor_broken_" .. suffix] = (state.broken and 2 or 1)
     Hyperspace.playerVariables["mods_lilyinno_auxreactor_heat_" .. suffix] = math.floor(state.heat or 0) + 1
     Hyperspace.playerVariables["mods_lilyinno_auxreactor_water_" .. suffix] = math.floor(state.water or 0) + 1
     Hyperspace.playerVariables["mods_lilyinno_auxreactor_fission_" .. suffix] = math.floor(state.fission or 0) + 1
@@ -2733,9 +2403,6 @@ function mods.lilyinno.auxreactor.saveState(shipManager, suffix)
     Hyperspace.playerVariables["mods_lilyinno_auxreactor_stab_" .. suffix] = math.floor(state.stability or STABILITY_MAX) + 1
     Hyperspace.playerVariables["mods_lilyinno_auxreactor_hsconn_" .. suffix] =
         (state.heatsinkConnected == false) and 1 or 2
-    -- the installed ability is a player variable the storage menu owns; do not
-    -- mirror it here, or a temporarily unavailable ability (nuke below level 5)
-    -- would be silently un-installed by the next save tick
     local cables = getCables(shipManager)
     for i = 1, 4 do
         Hyperspace.playerVariables["mods_lilyinno_auxreactor_cable" .. i .. "_" .. suffix] =
@@ -2755,14 +2422,8 @@ function mods.lilyinno.auxreactor.setMode(mode)
     state.rodTarget = rod
 end
 
--- ============================================================
--- ABILITIES
--- ============================================================
-
---- Abilities live on the panel key.  Each has a cooldown, a gate and either an
---- instant effect or a per-tick state in `state.abilityActive`.
+--- Abilities live on the panel key: a cooldown, a gate and an effect.
 --- @param name string
---- @return number cooldown seconds left
 function mods.lilyinno.auxreactor.abilityCooldown(name)
     local shipManager = Hyperspace.ships.player
     if not shipManager then return 0 end
@@ -2770,8 +2431,7 @@ function mods.lilyinno.auxreactor.abilityCooldown(name)
     return (cd and cd[name]) or 0
 end
 
---- Can the loaded ability fire right now?  Returns ok, reason.
---- @return boolean, string?
+--- Can the loaded ability fire right now? Returns ok, reason.
 local function ability_gate(name, shipManager, state)
     local heat = state.heat or 0
     local water = state.water or 0
@@ -2795,18 +2455,14 @@ local function ability_gate(name, shipManager, state)
         if n == 0 then return false, "no cables" end
     elseif name == "nuke" then
         local reactor = shipManager:GetSystem(SYS_REACTOR)
-        -- ejecting the core is only possible from a fully upgraded reactor: the
-        -- hull of the panel and the warhead itself need the level-5 housing
+        -- ejecting needs the level-5 housing
         if not reactor or (reactor.powerState.second or 0) < NUKE_MIN_LEVEL then
             return false, "needs level " .. NUKE_MIN_LEVEL
         end
         if (shipManager:GetMissileCount() or 0) < NUKE_MISSILES then
             return false, "no missile"
         end
-        -- an aether-eaten core keeps its housing intact past the point where a
-        -- normal one would be scrap: with the rod fitted the shot is available
-        -- from a cold, nominal reactor too (and hits at full strength, see
-        -- triggerExplosion)
+        -- an ejected core with the aether rod does not have to be overloaded first
         if hasReactorAug(shipManager, AUG_AETHER) > 0 then return true end
         if fission < FISSION_DANGER * NUKE_MIN_FISSION and heat < WARNING_LIMIT then
             return false, "not critical"
@@ -2815,12 +2471,10 @@ local function ability_gate(name, shipManager, state)
     return true
 end
 
--- the panel runs above this block, so the check is reached through the module
--- table: the key greys for the same reasons the press would fail
+-- reached through the module table: the panel runs above this block
 mods.lilyinno.auxreactor.abilityGate = ability_gate
 
---- Radiation vent: a blue AoE burst around the reactor that hurts crew (enemy
---- boarders included), never rooms, and dumps heat and fission.
+--- Radiation vent: blue AoE around the reactor, crew only, dumps heat and fission.
 local function ability_rad_burst(shipManager, state)
     local fission = state.fission or 0
     local heat = state.heat or 0
@@ -2828,11 +2482,8 @@ local function ability_rad_burst(shipManager, state)
     if not reactor then return end
     local roomId = reactor.roomId
 
-    -- Fission spans 0.01x to 100x of the danger limit, so the dose is read off a
-    -- log ladder: 4 persDamage in the reactor room at exactly 1x (60 HP of a
-    -- 100 HP crewman), 2 in the ring around it, 1 one deck further out.  Below
-    -- 1x it falls away and above 1x it climbs; the floor is 1, because a
-    -- persDamage under 1 is nothing at all -- the game spends it in 15 HP steps.
+    -- dose on a log ladder off the danger limit: 4 persDamage at 1x in the room, half
+    -- in the ring, quarter beyond; floor 1, because the game spends damage in 15 HP steps
     local lox = clamp(math.log(clamp(fission, FISSION_DANGER * 0.01, FISSION_DANGER * 100) / FISSION_DANGER) / math.log(10), -2.0, 2.0)
     local crewDmg = clamp(math.floor(4.0 * (10 ^ (0.35 * lox)) + 0.5), 1, 15)
     local ion = 0
@@ -2876,8 +2527,7 @@ local function ability_rad_burst(shipManager, state)
         end
     end
 
-    -- the blue burst, not the orange one: orange is the meltdown, and the vent
-    -- must not read as "the reactor just blew up"
+    -- blue, not orange: orange reads as a meltdown
     mods.lilyinno.auxreactor.spawnAnim("lily_aux_reactor_vent", shipManager, roomId)
     mods.lilyinno.auxreactor.cue("vent")
 
@@ -2885,15 +2535,13 @@ local function ability_rad_burst(shipManager, state)
     state.fission = math.max(MIN_FISSION, fission * (1 - VENT_FISSION_CUT))
 end
 
---- Nuke: eject the core as a live missile at the enemy ship.  The shot carries
---- this reactor's heat/fission and detonates with the meltdown AoE wherever it
---- lands; the reactor itself is spent - broken, one level lighter and reset.
+--- Nuke: ejects the core as a missile; it detonates with the meltdown AoE where it lands.
 local function ability_nuke(shipManager, state)
     local fission = state.fission or 0
     local heat = state.heat or 0
     local maxed = hasReactorAug(shipManager, AUG_AETHER) > 0
     local reactor = shipManager:GetSystem(SYS_REACTOR)
-    local enemy = Hyperspace.ships.enemy
+    local enemy = Hyperspace.ships(1 - shipManager.iShipId)
     if not (reactor and enemy and enemy.ship) then return end
     local rooms = enemy.ship.vRoomList
     if not rooms then return end
@@ -2907,59 +2555,37 @@ local function ability_nuke(shipManager, state)
     local bp = Hyperspace.Blueprints:GetWeaponBlueprint("LILY_AUX_REACTOR_NUKE")
     local space = Hyperspace.App.world.space
 
-    if not userdata_table then
-        -- no place to put the payload: the shot would be a dud, so skip the
-        -- flight and hit the room that was aimed at
-        triggerExplosion(enemy, fission, heat, roomId, maxed)
-        return
-    end
-
     if bp and space then
-        -- Lua 5.4 dropped math.atan2; atan(y, x) is the same function
         local heading = math.atan(to.y - from.y, to.x - from.x)
-        local shot = space:CreateMissile(bp, from, 0, shipManager.iShipId, to, 1, heading)
+        local shot = space:CreateMissile(bp, from, shipManager.iShipId, shipManager.iShipId,
+            to, 1 - shipManager.iShipId, heading)
         if shot then
-            -- The warhead flies; the blast is the impact event's job.  The shot
-            -- carries its own payload -- heat, fission, whether the aether rod
-            -- fired it -- in a Lua table hung off the projectile, plus the +100
-            -- accuracy that makes it land.
-            pcall(function()
-                userdata_table(shot, NUKE_NS).nukedata =
-                    { heat = heat, fission = fission, maxed = maxed }
-                local cd = shot.extend.customDamage
-                cd.accuracyMod = cd.accuracyMod + 100
-            end)
+            --local payload = userdata_table(shot, "mods.lilyinno.auxreactor.nuke")
+            --payload.heat = heat
+            --payload.fission = fission
+            --payload.maxed = maxed
+            nukeData[shipManager.iShipId] = {}
+            nukeData[shipManager.iShipId].heat = heat
+            nukeData[shipManager.iShipId].fission = fission
+            nukeData[shipManager.iShipId].maxed = maxed
+            nukeData[shipManager.iShipId].spent = false
+            local cd = shot.extend.customDamage
+            cd.accuracyMod = cd.accuracyMod + 100
             Hyperspace.Sounds:PlaySoundMix("nukeMissileLaunch", -1, false)
         else
-            -- the spawn was refused: land the warhead anyway rather than
-            -- swallow it, in the room it was aimed at
-            triggerExplosion(enemy, fission, heat, roomId, maxed)
+            -- the spawn was refused: land it in the room it was aimed at
+            triggerExplosion(enemy, fission, heat, roomId, maxed, true)
         end
     else
-        triggerExplosion(enemy, fission, heat, roomId, maxed)
+        triggerExplosion(enemy, fission, heat, roomId, maxed, true)
     end
 
-    -- the core is out of the housing, so the housing is scrap: no level is
-    -- spent and nothing explodes here -- the shot went with the missile.  The
-    -- panel reads destroyed (hp zero) and supplies nothing until a crew member
-    -- has repaired it, at which point it comes back cold, as a new reactor does.
     mods.lilyinno.auxreactor.cue("scram")
-    -- suppress the meltdown branch for this tick: heat is about to be zeroed,
-    -- but the tick's own locals still hold the old value and would fire the
-    -- meltdown burst on the player's ship a few lines later.  The flags go in
-    -- before the system is damaged, so the mod's own damage hooks short-circuit.
+    -- no meltdown burst: the core left with the shot
     state.nuked = true
     state.broken = true
-    if reactor then
-        -- healthState/powerState are pair views the other lily mods already write
-        -- (fiber liner, bracers), so this is the same operation the damage system
-        -- performs, minus a PartialDamage call from inside a UI event
-        pcall(function()
-            reactor.healthState.first = 0                 -- hp to zero
-            reactor.powerState.first = 0                  -- and no output
-            reactor.fDamage = reactor.fMaxDamage          -- the damage bar is full
-        end)
-    end
+    reactor.healthState.first = 0
+    reactor.powerState.first = 0
     state.controlRod = 0
     state.rodTarget = 0
     state.rodSpeed = 0
@@ -2978,49 +2604,33 @@ local function ability_nuke(shipManager, state)
     state.pumpStalled = nil
 end
 
---- The ejected core detonates where its own missile lands.
---- The event hands over the ship that was hit and the point of impact, so the
---- room is read from the impact rather than remembered from the launch, and the
---- payload is whatever was filed against the projectile's id.  Both area-damage
---- events call this: whichever arrives first takes the payload, the other finds
---- nothing and does nothing.
+--- The core detonates where missile lands
 local function nukeHit(ship, projectile, location)
-    if not (ship and projectile and location and userdata_table) then return end
-    local ud = nil
-    pcall(function() ud = userdata_table(projectile, NUKE_NS) end)
-    local payload = ud and ud.nukedata
-    if not payload then return end
-    ud.nukedata = nil
-    local shipManager = Hyperspace.ships(ship.iShipId)
-    if not (shipManager and shipManager.ship) then return end
+    if not (ship and projectile and location) then return end
+    ---@cast projectile Hyperspace.Projectile
+    --local payload = userdata_table(projectile, "mods.lilyinno.auxreactor.nuke")
+    local payload = nukeData[projectile.ownerId]
+    --print("payload" .. (payload and " ok" or " fail"))
+    --print("f " .. payload.fission .. " h " .. payload.heat .. " s " .. (payload.spent and "true" or "false"))
+    if not payload or payload.spent or not payload.fission then return end
     local roomId = ship.ship:GetSelectedRoomId(location.x, location.y, true)
-    if not roomId or roomId < 0 then
-        -- down on the hull between rooms: land it anyway, in a room, because a
-        -- warhead that hits and does nothing is worse than one aimed badly
-        local c = shipManager:GetRandomRoomCenter()
-        roomId = c and ship.ship:GetSelectedRoomId(c.x, c.y, true) or roomId
+    payload.spent = true
+    if roomId and roomId >= 0 then
+        triggerExplosion(ship, payload.fission, payload.heat, roomId, payload.maxed, true)
     end
-    -- the damage system re-enters this handler for the blast's own area hit,
-    -- which is harmless: the payload is already gone
-    pcall(function()
-        triggerExplosion(shipManager, payload.fission, payload.heat, roomId, payload.maxed)
-    end)
 end
-
-script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA,
-    function(ship, projectile, location, damage, forceHit, shipFriendlyFire)
-        if not shipFriendlyFire then nukeHit(ship, projectile, location) end
-        return Defines.Chain.CONTINUE, forceHit, shipFriendlyFire
-    end)
 
 script.on_internal_event(Defines.InternalEvents.DAMAGE_AREA_HIT,
     function(ship, projectile, location, damage, shipFriendlyFire)
-        if not shipFriendlyFire then nukeHit(ship, projectile, location) end
+        if ship and projectile
+            and projectile.extend
+            and projectile.extend.name == "LILY_AUX_REACTOR_NUKE" then
+            nukeHit(ship, projectile, location)
+        end
         return Defines.Chain.CONTINUE
     end)
 
---- Surge: shove extra power into every system a cable feeds, for a while, at the
---- cost of shaking the core loose.
+--- Surge: extra power to every cabled system for a while, at the cost of shaking the core.
 local function ability_surge_start(shipManager, state)
     local cables = getCables(shipManager)
     local n = 0
@@ -3033,8 +2643,7 @@ local function ability_surge_start(shipManager, state)
     -- the cables are locked for the duration: no re-plugging the feed mid-surge
     state.cableSelectMode = nil
     mods.lilyinno.auxreactor.cue("surge")
-    -- arcs at the reactor and at every room being overdriven: the discharge is
-    -- visible on the receiving end, not just at the box doing it
+    -- arcs at the reactor and at every room being overdriven
     local reactor = shipManager:GetSystem(SYS_REACTOR)
     if reactor then
         mods.lilyinno.auxreactor.spawnAnim("lily_aux_reactor_arc", shipManager, reactor.roomId)
@@ -3046,13 +2655,9 @@ local function ability_surge_start(shipManager, state)
     end
 end
 
---- One-shot cue at the reactor's own volume.  Falls back to the file's level if
---- the audio module is not loaded: a missing sound script must not silence the
---- machine's cues.
+--- One-shot cue; falls back to the file's level if the audio module is missing.
 function mods.lilyinno.auxreactor.cue(suffix)
-    -- The bed files are named lily_aux_<stem>; the one-shot cues are
-    -- lily_aux_reactor_<cue>.  Passing the bare suffix logged "Sound name not
-    -- found: lily_aux_rod" five times a second and played nothing.
+-- the bed files are lily_aux_<stem>, the cues lily_aux_reactor_<cue>
     local audio = mods.lilyinno.auxreactorAudio
     if audio and audio.play then
         audio.play("reactor_" .. suffix, false)
@@ -3061,52 +2666,14 @@ function mods.lilyinno.auxreactor.cue(suffix)
     end
 end
 
---- Ion lock of a given bar count that lasts a given total time.
---- The engine spends one five-second bar per ion point, so `bars` bars would
---- ordinarily run for 5 * bars seconds.  The discharge is meant to be a short,
---- sharp weight, so each bar is given `seconds / bars` and the lock comes off
---- after `seconds` in total -- two bars, five seconds, which the engine cannot
---- express on its own.
---- A table function, not a local: this chunk is at the 200-local ceiling.
-function mods.lilyinno.auxreactor.ionLock(shipManager, roomId, bars, seconds)
-    local systems = shipManager.vSystemList
-    if not systems or roomId < 0 then return end
-    for i = 0, systems:size() - 1 do
-        local sys = systems[i]
-        if sys and sys.roomId == roomId then
-            sys:LockSystem(bars)
-            -- The lock alone only stops a bar being *re-powered*: with the
-            -- reactor feeding bonus power the system keeps running at full draw
-            -- and the discharge reads as nothing.  Force the bars off for real,
-            -- so the surge's exit costs two power where she can see it.
-            local pulled = pcall(function() sys:ForceDecreasePower(bars) end)
-            if not pulled then
-                pcall(function()
-                    sys.powerState.first = math.max(0, (sys.powerState.first or 0) - bars)
-                end)
-            end
-            local timer = sys.lockTimer
-            if timer and seconds then
-                local per = seconds / (bars > 0 and bars or 1)
-                local ok = pcall(function() timer:Start_Float(per) end)
-                if not ok then pcall(function() timer:Start(per) end) end
-                timer.currTime = 0
-            end
-            return
-        end
-    end
-end
-
 local function ability_surge_end(shipManager, state)
-    -- The feed is cut: every system that was being overdriven takes the
-    -- discharge.  Ion locks are room damage, so this hits the system even though
-    -- the surge never added a point of real reactor power to it.
+    -- every overdriven system takes the discharge, same as the infusion bay's
     local cables = getCables(shipManager)
     for i = 1, 4 do
         local roomId = cables[i]
         if roomId and roomId >= 0 then
-            mods.lilyinno.auxreactor.ionLock(shipManager, roomId,
-                SURGE_BOOST.ion, SURGE_ION_SECONDS)
+            local sys = shipManager:GetSystemInRoom(roomId)
+            if sys then sys:LockSystem(SURGE_BOOST.ion) end
         end
     end
     mods.lilyinno.auxreactor.cue("surge_down")
@@ -3116,15 +2683,7 @@ local function ability_surge_end(shipManager, state)
     state.abilityTimer = nil
 end
 
---- How many systems the surge is currently feeding (0 when it is not running).
-local function surge_count(shipManager)
-    local st = _state(shipManager)
-    if st.abilityActive ~= "surge" then return 0 end
-    return st.surgeCount or 0
-end
-
---- Power this tick's surge actually delivered to `sysName`, 0 if it is not cabled
---- to the reactor or not being surged.
+--- Power the surge delivered to `sysName` this tick, 0 if not cabled or not surging.
 local function surge_feed(shipManager, sysName)
     local st = _state(shipManager)
     if st.abilityActive ~= "surge" then return 0 end
@@ -3135,8 +2694,7 @@ local function surge_feed(shipManager, sysName)
     return feed[id] or 0
 end
 
--- weapon charge rate and shield recharge: same hook the backup battery's Surge
--- Overdrive uses, so the numbers are on the same scale
+-- same hooks the battery's Surge Overdrive uses
 script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE,
     function(shipManager, augment, value)
         if not shipManager or shipManager ~= Hyperspace.ships.player then
@@ -3150,7 +2708,7 @@ script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE,
         return Defines.Chain.CONTINUE, value
     end)
 
--- evasion: +1.5% per point of power the scheme is flooding into the engines
+-- evasion: +1.5% per point of power the surge is feeding into the engines
 script.on_internal_event(Defines.InternalEvents.GET_DODGE_FACTOR,
     function(shipManager, value)
         if value <= 0 or not shipManager or shipManager ~= Hyperspace.ships.player then
@@ -3160,22 +2718,9 @@ script.on_internal_event(Defines.InternalEvents.GET_DODGE_FACTOR,
         return Defines.Chain.CONTINUE, value
     end)
 
--- ============================================================
--- AUDIO AND REPEATING EFFECTS
--- ============================================================
-
---- The effects that keep spawning while an ability runs, the rod servo, the
---- dry-loop warning, and the hand-off to the sound bed.
---- The bed itself lives in lily_aux_reactor_audio.lua: five continuous layers
---- on a 4 s cycle, and it owns everything about them (which rung, which
---- cadence, when the alarms fire).  What stays here is what needs the reactor's
---- own physics: the servo gates on rod speed, the dry loop gates on the tank,
---- and each of these is a one-shot on a cadence, so a paused game, a dead core
---- or a destroyed ship simply stops retriggering.
---- The rule all of it follows: the player should be able to forget the reactor
---- exists while it is healthy, and cannot while it is not.
+-- repeating effects, the rod servo, the dry-loop warning, the sound bed
 function mods.lilyinno.auxreactor.updateFx(shipManager, state, dt, heat, fission)
-    if not shipManager or shipManager.iShipId ~= 0 then return end
+    if not shipManager or shipManager ~= Hyperspace.ships.player then return end
     local fx = state.fx
     if not fx then
         fx = {}
@@ -3183,12 +2728,18 @@ function mods.lilyinno.auxreactor.updateFx(shipManager, state, dt, heat, fission
     end
 
     local reactor = shipManager:GetSystem(SYS_REACTOR)
-    local roomId = reactor and reactor.roomId or -1
-    -- a broken or unpowered core is silent: the absence of the bed is itself the
-    -- signal that the reactor has stopped
-    local alive = reactor and not state.broken and (reactor.powerState.first or 0) > 0
+    if not reactor then
+        -- no reactor fitted: stop the bed, there is nothing to sound
+        local gone = mods.lilyinno.auxreactorAudio
+        if gone then gone.stop(state) end
+        return
+    end
+    local roomId = reactor.roomId or -1
+    -- alive gates the effects of a running core only: a dead core still holds
+    -- decay heat, and the bed keeps reading it
+    local alive = not state.broken
 
-    -- ---- the effects that run while an ability holds the core ----
+    -- the effects that run while an ability holds the core
     if state.abilityActive == "water" and alive then
         fx.steamT = (fx.steamT or 0) - dt
         if fx.steamT <= 0 then
@@ -3211,17 +2762,11 @@ function mods.lilyinno.auxreactor.updateFx(shipManager, state, dt, heat, fission
 
     if not alive then
         fx.rodT, fx.dryT = nil, nil
-        if mods.lilyinno.auxreactorAudio then
-            mods.lilyinno.auxreactorAudio.stop(state)
-        end
-        return
     end
 
     local zoneId = getHeatZone(heat or 0).id or 0
 
-    -- ---- 1. the bed, the counters and the alarms ----
-    -- (five layers on one 4 s cycle; the module owns the cadences and the mute)
-    -- guarded: a missing sound script must cost the bed, not the ship loop
+    -- the bed, the counters and the alarms; broken is passed, not acted on here
     local audio = mods.lilyinno.auxreactorAudio
     if audio then
         audio.update(state, dt, {
@@ -3233,10 +2778,13 @@ function mods.lilyinno.auxreactor.updateFx(shipManager, state, dt, heat, fission
             maxHealth = reactor.healthState.second or 0,
             heat = heat or 0,
             zone = zoneId,
+            broken = not alive,
         })
     end
 
-    -- ---- 2. rod drive servo ----
+    if not alive then return end
+
+    -- 2. rod drive servo
     local rodSpeed = math.abs(state.rodSpeed or 0)
     if rodSpeed > 6 then
         fx.rodT = (fx.rodT or 0.5) - dt
@@ -3248,7 +2796,7 @@ function mods.lilyinno.auxreactor.updateFx(shipManager, state, dt, heat, fission
         fx.rodT = nil
     end
 
-    -- ---- 3. coolant running dry: the one failure the panel does not announce ----
+    -- 3. coolant running dry
     if (state.water or 0) < MAX_WATER * 0.1 and zoneId >= 2 then
         fx.dryT = (fx.dryT or 0) - dt
         if fx.dryT <= 0 then
@@ -3260,9 +2808,7 @@ function mods.lilyinno.auxreactor.updateFx(shipManager, state, dt, heat, fission
     end
 end
 
---- Per-tick upkeep for the continuous abilities.  Called from the ship loop with
---- the live heat/water of the tick and returns them adjusted, because the loop
---- writes state.heat/state.water from its own locals after this call.
+--- Per-tick upkeep for the continuous abilities; returns the heat and water the loop writes back.
 local function update_abilities(shipManager, state, dt, heat, water)
     heat = heat or state.heat or 0
     water = water or state.water or 0
@@ -3302,11 +2848,8 @@ end
 
 mods.lilyinno.auxreactor.updateAbilities = update_abilities
 
---- Ability key: which ability is currently loaded into the panel.  The UI shows
---- it and the button is live, but the effects themselves are not part of this
---- pass -- register `mods.lilyinno.auxreactor.abilityEffects[name]` and the
---- button will call it.
---- @param name string "locked"|"rad"|"water"|"vent"|"surge"|"nuke"
+--- Which ability is loaded into the panel key.
+--- @param name string
 function mods.lilyinno.auxreactor.setAbility(name)
     if not ABILITY_SET[name] then return false end
     local idx = nil
@@ -3326,8 +2869,7 @@ function mods.lilyinno.auxreactor.getAbility()
     return get_installed_ability(Hyperspace.ships.player)
 end
 
---- Fire the loaded ability.  The panel button is the only caller; a no-op while
---- the key is locked or when no effect has been registered for it.
+--- Fire the loaded ability; the panel button is the only caller.
 function mods.lilyinno.auxreactor.useAbility()
     local shipManager = Hyperspace.ships.player
     if not shipManager then return false end
@@ -3339,8 +2881,7 @@ function mods.lilyinno.auxreactor.useAbility()
 
     local cold = 0
     if name == "water" then
-        -- water is a burn: it runs until the tank is low or the heat is back in
-        -- the green (or yellow, if it was started from green)
+        -- burns until the tank is low or the heat is back in the green
         local zone = getHeatZone(state.heat or 0)
         state.abilityStopZone = (zone.id >= 4) and 3 or 2
         state.abilityActive = "water"
@@ -3358,9 +2899,10 @@ function mods.lilyinno.auxreactor.useAbility()
         cold = AB_COOLDOWN.surge
     elseif name == "nuke" then
         ability_nuke(shipManager, state)
-        -- the warhead is a missile, not a magic bolt
+        -- Multiverse is a hard dependency and ships ModifyMissileCount; a guard here
+        -- would only hide a real API break
         if (shipManager:GetMissileCount() or 0) >= NUKE_MISSILES then
-            pcall(function() shipManager:ModifyMissileCount(-NUKE_MISSILES) end)
+            shipManager:ModifyMissileCount(-NUKE_MISSILES)
         end
         cold = AB_COOLDOWN.nuke
     end
@@ -3382,7 +2924,8 @@ mods.lilyinno.auxreactor.abilityEffects = mods.lilyinno.auxreactor.abilityEffect
 function mods.lilyinno.auxreactor.connectCable(cableIndex, roomId)
     local shipManager = Hyperspace.ships.player
     if not shipManager then return end
-    if roomId == SYS_REACTOR then return end
+    local sys = shipManager:GetSystemInRoom(roomId)
+    if not sys or sys:GetId() == SYS_REACTOR then return end
     local cables = getCables(shipManager)
     if cableIndex >= 1 and cableIndex <= 4 then
         cables[cableIndex] = roomId
@@ -3403,10 +2946,6 @@ function mods.lilyinno.auxreactor.getState()
     if not shipManager then return {} end
     return _state(shipManager)
 end
-
--- ============================================================
--- SYSTEM ICON
--- ============================================================
 
 mods.multiverse.systemIcons[SYS_REACTOR] = mods.multiverse
     .register_system_icon("lily_aux_reactor")

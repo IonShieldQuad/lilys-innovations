@@ -30,7 +30,7 @@
         <event load="STORAGE_CHECK_SYSTEM_LILY_FIBER_LINER"/>
     </mod-append:choice>
     <mod-append:choice req="lily_aux_reactor" hidden="true" blue="false">
-        <text>Aux. Reactor.</text>
+        <text>Aux. Compact Reactor.</text>
         <event load="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR"/>
     </mod-append:choice>
     <mod-append:choice req="oxygen" hidden="true" blue="false">
@@ -79,7 +79,7 @@
         <event load="STORAGE_CHECK_SYSTEM_AETHER_LILY_FIBER_AETHER"/>
     </mod-append:choice>
     <mod-append:choice req="UPG_LILY_REACTOR_AETHER" lvl="1" max_group="13" blue="false" hidden="true">
-        <text>Aether Contol Rods. [ALREADY INSTALLED]</text>
+        <text>Aether Control Rods. [ALREADY INSTALLED]</text>
         <event load="OPTION_INVALID"/>
     </mod-append:choice>
     <mod-append:choice req="UPG_LILY_REACTOR_AETHER" lvl="0" max_group="13" blue="false" hidden="true">
@@ -116,7 +116,7 @@
 
 <event name="STORAGE_CHECK_SYSTEM_CLONEBAY_LILY_CLONEBAY_REGEN">
     <text>You are about to install the Backup Repair Protocols upgrade.
-	[Effects: Slowly repairs your clonebay system even with absence of crew.]</text>
+	[Effects: Slowly repairs your clonebay system even in the absence of crew.]</text>
 
     <choice req="BACKUP_DNA" lvl="1" max_group="0" blue="false" hidden="true">
         <text>Perform the upgrade. [Cost: 20~, 4|]</text>
@@ -502,7 +502,7 @@
 
 <event name="STORAGE_CHECK_SYSTEM_SENSORS_LILY_SECTOR_SCANNER">
     <text>You are about to install the Sector Scanner upgrade.
-	[Effects: Allows you to collect more information about sectors on you journey, revealing the exact names of all of them when making an inter-sector jump.]</text>
+	[Effects: Allows you to collect more information about sectors on your journey, revealing the exact names of all of them when making an inter-sector jump.]</text>
 
     <choice req="sensors" lvl="2" max_group="0" blue="false" hidden="true">
         <text>Perform the upgrade. [Cost: 20~, 3|]</text>
@@ -1278,7 +1278,7 @@
 
 <event name="STORAGE_CHECK_SYSTEM_LILY_SHOCK_NEUTRALIZER_WIDE">
     <text>You are about to install the Expanded Field upgrade.
-	[Effects: Shock Neutralizer also provide half of its bonus to rooms adjacent to target. LvL 2 also provides bonus to diagonal rooms.]</text>
+	[Effects: Shock Neutralizer also provides half of its bonus to rooms adjacent to target. LvL 2 also provides bonus to diagonal rooms.]</text>
 
     <choice req="lily_shock_neutralizer" lvl="2" max_group="0" blue="false" hidden="true">
         <text>Perform the upgrade. [Cost: 80~, 5{, 5|]</text>
@@ -1809,7 +1809,7 @@
 
 <event name="STORAGE_CHECK_SYSTEM_LILY_INFUSION_BAY_CHAOTIC">
     <text>You are about to install the Chaotic Infusions upgrade.
-	[Infusion Effects: Applies an effect of a random other infusion. Hopefully there isn't any adverse effects on your crew.
+	[Infusion Effects: Applies an effect of a random other infusion. Hopefully there aren't any adverse effects on your crew.
 15 - 75 HP/% heal, 7 second sickness.]</text>
 
     <choice req="lily_infusion_bay" lvl="2" max_group="0" blue="false" hidden="true">
@@ -1885,7 +1885,7 @@
 
 <event name="STORAGE_CHECK_SYSTEM_LILY_INFUSION_BAY_EXPLOSIVE">
     <text>You are about to install the Explosive Infusions upgrade.
-	[Infusion Effects: Explodes, damaging all enemies in the room by 15 HP. System on enemy ships take 1 damage, while on your ship are repaired by 1 bar instead. <!--Grants lingering 3 HP/s regeneration for the duration.-->
+	[Infusion Effects: Explodes, damaging all enemies in the room by 15 HP. Systems on enemy ships take 1 damage, while those on your ship are repaired by 1 bar instead. <!--Grants lingering 3 HP/s regeneration for the duration.-->
 15 HP/% heal, 14 second sickness.]</text>
 
     <choice req="lily_infusion_bay" lvl="2" max_group="0" blue="false" hidden="true">
@@ -1921,7 +1921,7 @@
 
 <event name="STORAGE_CHECK_SYSTEM_LILY_INFUSION_BAY_PHOENIX">
     <text>You are about to install the Phoenix Infusions upgrade.
-	[Infusion Effects: Crew cannot die during the duration. If they take damage that would normally kill them, they are instead healed to full health and teleported to the Infusion Bay. When this effect triggers, allies in the same room are healed by 30 HP/%, and the Infusion Bay takes 1 unresistable ion damage with double lockout duration. Won't save your boarders if enemy ship explodes.
+	[Infusion Effects: Crew cannot die during the duration. If they take damage that would normally kill them, they are instead healed to full health and teleported to the Infusion Bay. When this effect triggers, allies in the same room are healed by 30 HP/%, and the Infusion Bay takes 1 irresistible ion damage with double lockout duration. Won't save your boarders if enemy ship explodes.
 15 HP/% heal, 14 second sickness.]</text>
 
     <choice req="lily_infusion_bay" lvl="2" max_group="0" blue="false" hidden="true">
@@ -2327,7 +2327,7 @@ A very refreshing flavor of this will make your crew move like the wind and deal
 
 <event name="STORAGE_CHECK_SYSTEM_OXYGEN_LILY_OXYGEN_LAZULI">
     <text>You are about to install the Particulate Dispersal - Lapis Lazuli upgrade.
-The calming and focusing effects of this expesive mixture will help to make minds of your crew unmovable as the mountains.
+The calming and focusing effects of this expensive mixture will help to make the minds of your crew unmovable as the mountains.
 [Effects: -20% stun duration for each powered level of life support. At level 2, crew resists madness, and at level 3, crew resists mind control. (Note: extra effects require oxygen in the room to be at least 95%) Only works on your ship, in rooms that have at least 20% oxygen.]</text>
 
     <choice req="oxygen" lvl="1" max_group="0" blue="false" hidden="true">
@@ -2372,7 +2372,7 @@ The calming and focusing effects of this expesive mixture will help to make mind
 
 <event name="STORAGE_CHECK_SYSTEM_OXYGEN_LILY_OXYGEN_BATTERY">
     <text>You are about to install the Particulate Dispersal - 9V Battery upgrade.
-It is uncertain how you can make a battery considered a "flavor". But most of the test subject agree that the effect was "positively jolting".
+It is uncertain how you can make a battery considered a "flavor". But most of the test subjects agree that the effect was "positively jolting".
 [Effects: +15% power recharge rate for each powered level of life support. At level 3, all Zoltan crew provide an extra bar of power. Only works on your ship, in rooms that have at least 20% oxygen.]</text>
 
     <choice req="oxygen" lvl="1" max_group="0" blue="false" hidden="true">
@@ -2419,7 +2419,7 @@ It is uncertain how you can make a battery considered a "flavor". But most of th
 <event name="STORAGE_CHECK_SYSTEM_OXYGEN_LILY_OXYGEN_ALPHA">
     <text>You are about to install the Particulate Dispersal - Alpha-Methylphenethylamine upgrade.
 A classic and proven solution, this should DEFINITELY give your crew a boost.
-SIDE EFFECTS INCLUDE: Excessive agressiveness, restlessness, sleep problems, addiction, hallucinations, teeth grinding, and poor decision making. But hey, if it works, it works.
+SIDE EFFECTS INCLUDE: Excessive aggressiveness, restlessness, sleep problems, addiction, hallucinations, teeth grinding, and poor decision making. But hey, if it works, it works.
 [Effects: +20% movement speed, +20% damage, +50% sabotage damage, +15% repair speed, and +5% power recharge rate, but also -5% max health, -10% healing speed and +10% combat damage taken for your crew for each powered level of life support. Only works on your ship, in rooms that have at least 10% oxygen.]</text>
 
     <choice req="oxygen" lvl="1" max_group="0" blue="false" hidden="true">
@@ -3122,7 +3122,7 @@ Incompatible with battery performance upgrades.]</text>
 
 <event name="STORAGE_CHECK_SYSTEM_LILY_FIBER_LINER_REGEN">
     <text>You are about to install the Living Fibers upgrade.
-	[Effects: A special living fiber liner material is capable of feeding off power leaks on your ship, and regenerate itself naturally even in the absence of crew.]</text>
+	[Effects: A special living fiber liner material is capable of feeding off power leaks on your ship, and regenerating itself naturally even in the absence of crew.]</text>
 
     <choice req="lily_fiber_liner" lvl="3" max_group="0" blue="false" hidden="true">
         <text>Perform the upgrade. [Cost: 80~, 6{]</text>
@@ -3669,15 +3669,15 @@ Incompatible with battery performance upgrades.]</text>
         <event load="OPTION_INVALID"/>
     </choice>
     <choice req="UPG_LILY_ECM_CAPACITY" lvl="2" max_group="1" blue="false" hidden="true">
-        <text>ECM Capacitor Bank lvl 3. [Cost: 20~, 2|]</text>
+        <text>ECM Capacitor Bank LvL 3. [Cost: 20~, 2|]</text>
         <event load="STORAGE_CHECK_SYSTEM_LILY_ECM_SUITE_CAPACITY"/>
     </choice>
     <choice req="UPG_LILY_ECM_CAPACITY" lvl="1" max_group="1" blue="false" hidden="true">
-        <text>ECM Capacitor Bank lvl 2. [Cost: 20~, 2|]</text>
+        <text>ECM Capacitor Bank LvL 2. [Cost: 20~, 2|]</text>
         <event load="STORAGE_CHECK_SYSTEM_LILY_ECM_SUITE_CAPACITY"/>
     </choice>
     <choice req="UPG_LILY_ECM_CAPACITY" lvl="0" max_group="1" blue="false" hidden="true">
-        <text>ECM Capacitor Bank lvl 1. [Cost: 20~, 2|]</text>
+        <text>ECM Capacitor Bank LvL 1. [Cost: 20~, 2|]</text>
         <event load="STORAGE_CHECK_SYSTEM_LILY_ECM_SUITE_CAPACITY"/>
     </choice>
 
@@ -3871,7 +3871,7 @@ Incompatible with battery performance upgrades.]</text>
 
 <event name="STORAGE_CHECK_SYSTEM_LILY_ECM_SUITE_SUPERCHARGE">
     <text>You are about to install the Supercharge Protocol upgrade.
-	[Effects: ECM gains an ability that temporary doubles its recharge speed, but prevents use of other abilities while it's active.]</text>
+	[Effects: ECM gains an ability that temporarily doubles its recharge speed, but prevents use of other abilities while it's active.]</text>
 
     <choice req="lily_ecm_suite" lvl="1" max_group="0" blue="false" hidden="true">
         <text>Perform the upgrade. [Cost: 40~, 8{, 2|]</text>
@@ -4112,7 +4112,7 @@ Incompatible with battery performance upgrades.]</text>
 
 <mod:findName type="event" name="STORAGE_CHECK_BUTTON">
     <mod-append:choice req="UPG_LILY_REACTOR_ABILITIES" lvl="1" max_group="2" blue="false" hidden="true">
-        <text>Select the Aux. Reactor ability.</text>
+        <text>Select the Aux. Compact Reactor ability.</text>
         <event load="STORAGE_CHECK_SYSTEM_LILY_AUX_REACTOR_ABILITY"/>
     </mod-append:choice>
 </mod:findName>
@@ -4153,11 +4153,7 @@ Incompatible with battery performance upgrades.]</text>
             </choice>
         </event>
     </choice>
-    <!-- Gated on the same augmentation as the other three, not on the system:
-         `req` only resolves systems, augmentations and meta-variables, so naming
-         the reactor here matched nothing and the row never appeared at all.  The
-         housing level and the charge are checked when the key is pressed, which
-         is where a player can see why it is grey. -->
+    <!-- gated on the augment: req does not resolve systems -->
     <choice req="UPG_LILY_REACTOR_ABILITIES" lvl="1" blue="false" hidden="true">
         <text>Nuke.</text>
         <event>
@@ -4180,7 +4176,7 @@ Incompatible with battery performance upgrades.]</text>
 	[Effects: Adds a heatsink bank to the reactor: a connected sink pulls heat out of the core, but saturates and conducts worse as it fills. Disconnect it to let it cool and shed saturation.]</text>
 
     <choice req="lily_aux_reactor" lvl="3" max_group="0" blue="false" hidden="true">
-        <text>Perform the upgrade.</text>
+        <text>Perform the upgrade. [Cost: 40~]</text>
         <event>
             <text>You install the upgrade.</text>
             <item_modify>
@@ -4193,14 +4189,14 @@ Incompatible with battery performance upgrades.]</text>
         </event>
     </choice>
     <choice req="lily_aux_reactor" max_group="0" blue="false" hidden="true">
-        <text>This upgrade is unavailable. You need Aux. Reactor level 3.</text>
+        <text>This upgrade is unavailable. You need the Aux. Compact Reactor at level 3.</text>
         <event load="OPTION_INVALID"/>
     </choice>
     <choice req="EX_LILY_REACTOR_HEATSINKS" max_group="1" blue="false" hidden="true">
         <text>Install the External Augment internally.</text>
         <event>
             <text>You convert the augment into an internal upgrade.</text>
-            <augment type="remove" name="EX_LILY_REACTOR_HEATSINKS"/>
+            <remove name="EX_LILY_REACTOR_HEATSINKS"/>
             <choice hidden="true">
                 <text>Continue...</text>
                 <event load="INSTALL_LILY_AUX_REACTOR_HEATSINKS_FREE"/>
@@ -4230,7 +4226,7 @@ Incompatible with battery performance upgrades.]</text>
 	[Effects: Scrubs reactor radiation before it reaches the crew and cuts the chance an overload sets the reactor room alight.]</text>
 
     <choice req="lily_aux_reactor" lvl="2" max_group="0" blue="false" hidden="true">
-        <text>Perform the upgrade.</text>
+        <text>Perform the upgrade. [Cost: 30~]</text>
         <event>
             <text>You install the upgrade.</text>
             <item_modify>
@@ -4243,14 +4239,14 @@ Incompatible with battery performance upgrades.]</text>
         </event>
     </choice>
     <choice req="lily_aux_reactor" max_group="0" blue="false" hidden="true">
-        <text>This upgrade is unavailable. You need Aux. Reactor level 2.</text>
+        <text>This upgrade is unavailable. You need the Aux. Compact Reactor at level 2.</text>
         <event load="OPTION_INVALID"/>
     </choice>
     <choice req="EX_LILY_REACTOR_CONTAINMENT" max_group="1" blue="false" hidden="true">
         <text>Install the External Augment internally.</text>
         <event>
             <text>You convert the augment into an internal upgrade.</text>
-            <augment type="remove" name="EX_LILY_REACTOR_CONTAINMENT"/>
+            <remove name="EX_LILY_REACTOR_CONTAINMENT"/>
             <choice hidden="true">
                 <text>Continue...</text>
                 <event load="INSTALL_LILY_AUX_REACTOR_CONTAINMENT_FREE"/>
@@ -4280,7 +4276,7 @@ Incompatible with battery performance upgrades.]</text>
 	[Effects: Armours the core: 30% chance to shrug off system damage outright, softer damage when it lands, and a smaller stability penalty for taking a hit.]</text>
 
     <choice req="lily_aux_reactor" lvl="2" max_group="0" blue="false" hidden="true">
-        <text>Perform the upgrade.</text>
+        <text>Perform the upgrade. [Cost: 40~]</text>
         <event>
             <text>You install the upgrade.</text>
             <item_modify>
@@ -4293,14 +4289,14 @@ Incompatible with battery performance upgrades.]</text>
         </event>
     </choice>
     <choice req="lily_aux_reactor" max_group="0" blue="false" hidden="true">
-        <text>This upgrade is unavailable. You need Aux. Reactor level 2.</text>
+        <text>This upgrade is unavailable. You need the Aux. Compact Reactor at level 2.</text>
         <event load="OPTION_INVALID"/>
     </choice>
     <choice req="EX_LILY_REACTOR_CASING" max_group="1" blue="false" hidden="true">
         <text>Install the External Augment internally.</text>
         <event>
             <text>You convert the augment into an internal upgrade.</text>
-            <augment type="remove" name="EX_LILY_REACTOR_CASING"/>
+            <remove name="EX_LILY_REACTOR_CASING"/>
             <choice hidden="true">
                 <text>Continue...</text>
                 <event load="INSTALL_LILY_AUX_REACTOR_CASING_FREE"/>
@@ -4330,7 +4326,7 @@ Incompatible with battery performance upgrades.]</text>
 	[Effects: Unlocks the reactor's ability key so one ability can be installed and swapped: Water Dump, Radiation Vent, Surge or Nuke. The Nuke requires the reactor at level 5 to install and fire.]</text>
 
     <choice req="lily_aux_reactor" lvl="5" max_group="0" blue="false" hidden="true">
-        <text>Perform the upgrade.</text>
+        <text>Perform the upgrade. [Cost: 55~]</text>
         <event>
             <text>You install the upgrade.</text>
             <item_modify>
@@ -4343,14 +4339,14 @@ Incompatible with battery performance upgrades.]</text>
         </event>
     </choice>
     <choice req="lily_aux_reactor" max_group="0" blue="false" hidden="true">
-        <text>This upgrade is unavailable. You need Aux. Reactor level 5.</text>
+        <text>This upgrade is unavailable. You need the Aux. Compact Reactor at level 5.</text>
         <event load="OPTION_INVALID"/>
     </choice>
     <choice req="EX_LILY_REACTOR_ABILITIES" max_group="1" blue="false" hidden="true">
         <text>Install the External Augment internally.</text>
         <event>
             <text>You convert the augment into an internal upgrade.</text>
-            <augment type="remove" name="EX_LILY_REACTOR_ABILITIES"/>
+            <remove name="EX_LILY_REACTOR_ABILITIES"/>
             <choice hidden="true">
                 <text>Continue...</text>
                 <event load="INSTALL_LILY_AUX_REACTOR_ABILITIES_FREE"/>
@@ -4378,7 +4374,7 @@ Incompatible with battery performance upgrades.]</text>
 
 <event name="STORAGE_CHECK_SYSTEM_AETHER_LILY_REACTOR_AETHER">
     <text>You are about to install the Aether Control Rods upgrade.
-	[Effects: Advanced reactor rods that drastically improve safety by automatically damping the reaction at high heat ot low water.]</text>
+	[Effects: Advanced reactor rods that drastically improve safety by automatically damping the reaction at high heat or low water.]</text>
 
     <choice req="lily_aux_reactor" lvl="6" max_group="0" blue="false" hidden="true">
         <text>Perform the upgrade. [Cost: 50~, 8{, 2|]</text>
@@ -4396,7 +4392,7 @@ Incompatible with battery performance upgrades.]</text>
         </event>
     </choice>
     <choice req="lily_aux_reactor" lvl="0" max_lvl="5" max_group="0" blue="false" hidden="true">
-        <text>This upgrade is unavailable. You need to have Aux. Reactor lvl 6.</text>
+        <text>This upgrade is unavailable. You need the Aux. Compact Reactor at level 6.</text>
         <event load="OPTION_INVALID"/>
     </choice>
     <choice req="EX_LILY_REACTOR_AETHER" max_group="1" blue="false" hidden="true">
@@ -4488,17 +4484,13 @@ Incompatible with battery performance upgrades.]</text>
         </event>
     </mod-append:choice>
 
-    <!-- Aux. reactor volume, 0..11.  One plain row opening a picker; the picker
-         never loads anything back, because an event that loads the event which
-         loaded it is a cycle the parser walks until the game dies. -->
+    <!-- volume 0..11; the picker never loads back: that cycle kills the game -->
     <mod-append:choice blue="false">
         <text>Set the auxiliary reactor's volume.</text>
         <event load="LILY_AUX_REACTOR_VOLUME"/>
     </mod-append:choice>
 
-    <!-- The counter has its own dial: it is the one voice a player may want off
-         while the machine stays audible, and it is a click train in the 2-8 kHz
-         band that gets faster the worse things are. -->
+    <!-- the counter has its own dial: the one voice a player may want off -->
     <mod-append:choice blue="false">
         <text>Set the auxiliary reactor's geiger counter volume.</text>
         <event load="LILY_AUX_GEIGER_VOLUME"/>
@@ -4506,9 +4498,7 @@ Incompatible with battery performance upgrades.]</text>
 
 </mod:findName>
 
-<!-- The picker behind the volume row.  Every level is one row, so choosing it
-     is one click.  No choice here loads another event: the box closes on its
-     own confirmation text, which keeps the event graph a tree. -->
+<!-- one row per level, one click; nothing loads the event that loaded it -->
 <event name="LILY_AUX_REACTOR_VOLUME">
     <text>How loud should the auxiliary reactor run?</text>
     <choice blue="false"><text>0 - silent.</text><event>
@@ -4562,8 +4552,7 @@ Incompatible with battery performance upgrades.]</text>
     <choice><text>Never mind.</text><event><loadEvent>COMBAT_CHECK_TOGGLE</loadEvent></event></choice>
 </event>
 
-<!-- The geiger picker.  Same shape as the reactor's: one row per level, one
-     click, and nothing here loads the event that loaded it. -->
+<!-- same shape as the volume picker -->
 <event name="LILY_AUX_GEIGER_VOLUME">
     <text>How loud should the auxiliary reactor's geiger counter run?</text>
     <choice blue="false"><text>0 - the counter is silent.</text><event>
@@ -4639,9 +4628,7 @@ Incompatible with battery performance upgrades.]</text>
 
 
 
-<!-- Base Multiverse's DROPOINT_SUPPLY_DEPOT does <event load="DROPOINT_SUPPLY_DEPOT_LIST"/>,
-     but that name is an <eventList>, not an <event>: FTL prints "Null event creation"
-     and then crashes on the null event.  Point it at a concrete member instead. -->
+<!-- MV's DROPOINT_SUPPLY_DEPOT_LIST is an eventList, not an event: load a member -->
 <!--mod:findName type="event" name="DROPOINT_SUPPLY_DEPOT">
     <mod:findLike type="event">
         <mod:selector load="DROPOINT_SUPPLY_DEPOT_LIST"/>
