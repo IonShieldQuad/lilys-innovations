@@ -118,7 +118,7 @@ script.on_internal_event(Defines.InternalEvents.PRE_CREATE_CHOICEBOX, function(e
     -- every blue option that spends spare power. The rows that *sell* the
     -- battery (storage upgrades, smuggler shop) ask for it without the blue
     -- flag, so they are left alone.
-    if event.eventName ~= "LILYINNO_PROMO_CLICKED" then
+    if event.eventName ~= "LILYINNO_PROMO_CLICKED" and event.eventName ~= "THE_JUDGES_ENGI_REAL" then
         local batteryChoices = {}
         local reactorTwins = {}
         for choice in vter(event:GetChoices()) do
@@ -126,7 +126,6 @@ script.on_internal_event(Defines.InternalEvents.PRE_CREATE_CHOICEBOX, function(e
             if choiceReq.object == "battery" and choiceReq.blue then
                 batteryChoices[#batteryChoices + 1] = choice
             elseif choiceReq.object == "lily_aux_reactor" then
-                -- guards against the box being built twice
                 reactorTwins[choice.text:GetText()] = true
             end
         end
@@ -135,7 +134,7 @@ script.on_internal_event(Defines.InternalEvents.PRE_CREATE_CHOICEBOX, function(e
             txt = string.gsub(txt, Hyperspace.Text:GetText("lily_eventtext_battery"),
                 Hyperspace.Text:GetText("lily_eventtext_aux_reactor"))
             txt = string.gsub(txt, Hyperspace.Text:GetText("lily_eventtext_battery_subsystem"),
-                Hyperspace.Text:GetText("lily_eventtext_reactor_subsystem"))
+                Hyperspace.Text:GetText("lily_eventtext_reactor_system"))
             local req = Hyperspace.ChoiceReq()
             req.blue = true
             req.object = "lily_aux_reactor"

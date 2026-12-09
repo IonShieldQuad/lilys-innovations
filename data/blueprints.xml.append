@@ -306,7 +306,7 @@ When the enemy is cloaked, the bonus accuracy provided by the system is doubled,
 </augBlueprint>
 <augBlueprint name="EX_LILY_REACTOR_CASING">
     <title>Reinforced Casing [X]</title>
-    <desc>Provides the reactor with a 30% chance to shrug off system damage outright, softens the damage that does land, halves the stability lost when it is hit, and halves sabotage speed.
+    <desc>Provides the reactor with a 30% chance to shrug off system damage outright, halves the stability lost when it is hit, and halves sabotage speed.
     
         [X] - As an external system upgrade, this augment will provide its normal effect but take up an augment slot. Can be converted for free to the internal version under the internal upgrade menu, in the On-board Tech category.</desc>
     <cost>40</cost>

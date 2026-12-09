@@ -84,23 +84,22 @@ local function fakeSys()
     }
 end
 
--- count how each amount survives the handler
+-- two outcomes are legal: zeroed (resist) and untouched (a repair, or a hit that landed)
 local function sweep(amount, trials)
-    local zero, scaled, other = 0, 0, 0
+    local zeroed, untouched, other = 0, 0, 0
     for _ = 1, trials do
         shared_state.stability = 100
         local chain, got = addDamage(fakeSys(), nil, amount)
         assert(chain == Defines.Chain.CONTINUE, "handler broke the chain")
-        if got == 0 then zero = zero + 1
-        elseif got == amount * 0.7 then scaled = scaled + 1
-        elseif got == amount then other = other + 1
-        else zero = zero or 0; other = other + 1 end
+        if got == 0 then zeroed = zeroed + 1
+        elseif got == amount then untouched = untouched + 1
+        else other = other + 1 end
     end
-    return zero, scaled, other
+    return zeroed, untouched, other
 end
 
 local TRIALS = 2000
-print(string.format("%-8s %-8s | %6s %6s %6s", "casing", "amount", "zeroed", "x0.7", "asis"))
+print(string.format("%-8s %-8s | %6s %6s %6s", "casing", "amount", "zeroed", "asis", "other"))
 for _, casing in ipairs({ false, true }) do
     HAS_CASING = casing
     for _, amount in ipairs({ -40, 40 }) do

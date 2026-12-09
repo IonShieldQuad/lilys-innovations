@@ -30,7 +30,7 @@
 <text name="lily_eventtext_ecm_asb_retarget">(ASB Scrambler) Retarget the ASB to fire at the enemy!</text>
 
 <text name="lily_eventtext_aux_reactor">Aux. Reactor</text>
-<text name="lily_eventtext_reactor_subsystem">reactor</text>
+<text name="lily_eventtext_reactor_system">reactor</text>
 <text name="lily_eventtext_battery">Backup Battery</text>
 <text name="lily_eventtext_battery_subsystem">battery subsystem</text>
 </FTL>

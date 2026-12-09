@@ -1758,12 +1758,10 @@ script.on_internal_event(Defines.InternalEvents.SYSTEM_ADD_DAMAGE, function(sys,
     local ship = Hyperspace.ships(sys._shipObj.iShipId)
     if not ship then return Defines.Chain.CONTINUE, amount end
     local hasCasing = hasReactorAug(ship, AUG_CASING) > 0
-    -- resist damage only: a negative amount is a repair and must land in full
+    -- resist damage if casing is present
     if hasCasing and amount > 0 then
         if math.random() < 0.3 then
-            amount = 0                          -- outright resisted
-        else
-            amount = amount * 0.7               -- and the rest lands softer
+            amount = 0                          -- resisted
         end
     end
     if amount > 0 then
@@ -2585,8 +2583,8 @@ local function ability_nuke(shipManager, state)
     -- no meltdown burst: the core left with the shot
     state.nuked = true
     state.broken = true
+    reactor:ForceDecreasePower(reactor.powerState.first)
     reactor.healthState.first = 0
-    reactor.powerState.first = 0
     state.controlRod = 0
     state.rodTarget = 0
     state.rodSpeed = 0

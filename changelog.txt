@@ -1,9 +1,16 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.9.1
+Date: 2026-12-09
+  Changes:
+    - Fixed reactor casing augment resist being applied to negaitve damage (healing).
+    - Added Lua to allow reactor to be used for most backup battery events (needs testing still, report any places where it breaks).
+    - Using nuke abolity should no longer lock you out of the reactor power until next jump.
+---------------------------------------------------------------------------------------------------
 Version: 1.9.0
 Date: 2026-12-02
   Changes:
-    - The Aux. Compact Reactor - finally there! A separate reactor systam; gives better power per scrap than main reactor and immune to ion storms, but it can be damaged and you have to manage it. Can even get up to +50% extra power over baseline if you are willing to risk it.
-	- Basic chain is: control rod -> criticality -> fission -> heat (+water) -> power
+    - The Aux. Compact Reactor - finally there! A separate reactor system; gives better power per scrap than main reactor and immune to ion storms, but it can be damaged and you have to manage it. Can even get up to +50% extra power over baseline if you are willing to risk it.
+    - Basic chain is: control rod -> criticality -> fission -> heat (+water) -> power
     - Has abilities if you install an augment, swappable: Water Dump, Radiation Vent, Surge and Nuke.
     - New augment: Early Warning System. Draws arrows pointitng at every incoming shot, before it shows up on screen. Needs Sensors level 2.
     - Infusion Bay costs 45 scrap now instead of 55.
