@@ -1758,7 +1758,8 @@ script.on_internal_event(Defines.InternalEvents.SYSTEM_ADD_DAMAGE, function(sys,
     local ship = Hyperspace.ships(sys._shipObj.iShipId)
     if not ship then return Defines.Chain.CONTINUE, amount end
     local hasCasing = hasReactorAug(ship, AUG_CASING) > 0
-    if hasCasing then
+    -- resist damage only: a negative amount is a repair and must land in full
+    if hasCasing and amount > 0 then
         if math.random() < 0.3 then
             amount = 0                          -- outright resisted
         else
