@@ -28,4 +28,9 @@
 <text name="lily_eventtext_ecm_asb_salvage_choice">(ASB Scrambler) Proceed without fear of ASB.</text>
 <text name="lily_eventtext_ecm_asb_salvage">With your advanced ECM providing protection from ASB, you manage to salvage some resources safely.</text>
 <text name="lily_eventtext_ecm_asb_retarget">(ASB Scrambler) Retarget the ASB to fire at the enemy!</text>
+
+<text name="lily_eventtext_aux_reactor">Aux. Reactor</text>
+<text name="lily_eventtext_reactor_subsystem">reactor</text>
+<text name="lily_eventtext_battery">Backup Battery</text>
+<text name="lily_eventtext_battery_subsystem">battery subsystem</text>
 </FTL>
