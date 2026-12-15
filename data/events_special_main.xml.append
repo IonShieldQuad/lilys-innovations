@@ -7,6 +7,8 @@
         <mod-append:event name="BOON_SELECT_LILY_SHOCK_NEUTRALIZER" req="prof_e_boon_lily_shock_neutralizer" />
         <mod-append:event name="BOON_SELECT_LILY_INFUSION_BAY" req="prof_e_boon_lily_infusion_bay" />
         <mod-append:event name="BOON_SELECT_LILY_SYSTEM_BRACERS" req="prof_e_boon_lily_system_bracers" />
+        <mod-append:event name="BOON_SELECT_LILY_FIBER_LINER" req="prof_e_boon_lily_fiber_liner" />
+        <mod-append:event name="BOON_SELECT_LILY_AUX_REACTOR" req="prof_e_boon_lily_aux_reactor" />
     </mod:findLike>
 </mod:findName>
 

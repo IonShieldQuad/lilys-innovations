@@ -70,7 +70,7 @@
     </choice>
 </event>
 <event name="BOON_SELECT_LILY_AUX_REACTOR">
-    <text>From nowhere, you hear a voice speaking to you. "Grant of [Irradiation] i-i-installed. Installed! Grant provides: Enemy crew aboard your ship lose 1 HP a second, and 4 in the r-r-reactor room. Their drones wither at a tenth of that. If -you- witness p-p-previous challenger; provide thanks. I advise you -visit- me as well."</text>
+    <text>From nowhere, you hear a voice speaking to you. "Grant of [Irradiation] i-i-installed. Installed! Grant provides: Enemy crew aboard your ship lose 1 HP a second, and extra 4 in the r-r-reactor room. Their drones wither at a tenth of that. If -you- witness p-p-previous challenger; provide thanks. I advise you -visit- me as well."</text>
     <hiddenAug>BOON_LILY_AUX_REACTOR</hiddenAug>
     <choice hidden="true">
         <text>Continue...</text>

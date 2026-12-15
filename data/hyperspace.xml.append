@@ -1702,7 +1702,7 @@
 		<mod-append:name>prof_e_boon_lily_ecm_suite</mod-append:name>
 		<mod-append:name>prof_e_boon_lily_system_bracers</mod-append:name>
 		<mod-append:name>prof_e_boon_lily_fiber_liner</mod-append:name>
-		<mod-append:name>prof_e_boon_lily_aux_reactpr</mod-append:name>
+		<mod-append:name>prof_e_boon_lily_aux_reactor</mod-append:name>
 	</mod:findName>
 	<mod:findName name="ALL_BOON">
 		<mod-append:name>prof_e_boon_lily_ablative_armor</mod-append:name>

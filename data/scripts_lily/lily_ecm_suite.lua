@@ -195,7 +195,7 @@ local function get_max_ecm_charges(shipManager)
     local system = shipManager:GetSystem(SYS_ECM)
     if not system then return 0 end
 
-    if not system:Functioning() == 0 then return 0 end
+    if not system:Functioning() then return 0 end
 
     return math.floor(math.max(0, math.min(8, system.healthState.first + 2 + (mods.lilyinno.hasAug(shipManager, "UPG_LILY_ECM_CAPACITY") + mods.lilyinno.hasAug(shipManager, "EX_LILY_ECM_CAPACITY")))))
 
@@ -1126,7 +1126,7 @@ local function lily_ecm_suite_render(systemBox, ignoreStatus)
 
         --draw activation lines
         for name, _ in pairs(abilities) do
-            if states[name] > 0 then
+            if states[name] > 0 and lines.on[_] ~= nil then
                 Graphics.CSurface.GL_RenderPrimitive(lines.on[_])
             end
         end
@@ -1844,7 +1844,7 @@ end)
 
 
 script.on_internal_event(Defines.InternalEvents.GET_AUGMENTATION_VALUE, function(shipManager, augment, value)
-    if augment == "SHIELD_RECHARGE" or augment == "AUTO_COOLDOWN" or augment == "ION_ARMOR" then
+    if augment == "SHIELD_RECHARGE" or augment == "AUTO_COOLDOWN" or augment == "ION_ARMOR" or augment == "DEFENSE_SCRAMBLER" then
         mods.lilyinno.profiler.enter("ecm_aug_val")
 
         local otherShipManager = shipManager ~= nil and Hyperspace.ships(1 - shipManager.iShipId) or nil
